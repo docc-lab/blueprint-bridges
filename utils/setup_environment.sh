@@ -8,8 +8,9 @@
 #   2. Clone the sibling repos next to this repository:
 #        - docc-lab's opentelemetry-collector-contrib (branch retctx-reject-impl)
 #        - DeathStarBench (--recurse-submodules)
-#   3. Build DeathStarBench's wrk2 load generator (apt: build-essential libssl-dev
-#        libz-dev luarocks; luarocks install luasocket; make; install to /usr/local/bin/wrk)
+#   3. Build DeathStarBench's wrk2 load generator, patched with utils/wrk2/pareto.patch
+#        (apt: build-essential libssl-dev libz-dev luarocks; luarocks install luasocket;
+#        make; install to /usr/local/bin/wrk)
 #   4. Toolchain via install_blueprint_deps.sh:
 #        - Go (latest, from go.dev tarball, NOT apt; PATH into ~/.bashrc + ~/.profile)
 #        - protobuf compiler + lib (apt: protobuf-compiler libprotobuf-dev)
@@ -46,7 +47,7 @@ STAGES (all idempotent)
                                (--recurse-submodules), next to this repository.
                                Skipped per-repo if already cloned — a restored copy
                                with local changes is never touched.
-  3/8  build wrk2              DeathStarBench's load generator -> /usr/local/bin/wrk
+  3/8  build wrk2              DeathStarBench's load generator, patched for -D pareto -> /usr/local/bin/wrk
   4/8  toolchain               Go (go.dev tarball, PATH into ~/.bashrc + ~/.profile),
                                protobuf compiler+lib, protoc-gen-go(-grpc), kompose
   5/8  python venv             .venv in this repository, with pyyaml + aiohttp (seeder)
@@ -133,6 +134,13 @@ sudo apt-get install -y build-essential libssl-dev libz-dev luarocks
 sudo luarocks install luasocket
 WRK2_DIR="$BASE/DeathStarBench/wrk2"
 if [ -d "$WRK2_DIR" ]; then
+  # bursty arrivals (-D pareto); see utils/wrk2/README.md
+  WRK2_PATCH="$SCRIPT_DIR/wrk2/pareto.patch"
+  if git -C "$BASE/DeathStarBench" apply --reverse --check "$WRK2_PATCH" 2>/dev/null; then
+    echo "wrk2 pareto patch already applied"
+  elif ! git -C "$BASE/DeathStarBench" apply "$WRK2_PATCH"; then
+    warn "wrk2 pareto patch does not apply; building wrk2 without -D pareto"
+  fi
   make -C "$WRK2_DIR"
   sudo cp "$WRK2_DIR/wrk" /usr/local/bin/wrk && sudo chmod +x /usr/local/bin/wrk
   echo "wrk installed: $(command -v wrk)"

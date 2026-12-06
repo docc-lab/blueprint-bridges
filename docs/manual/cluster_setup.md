@@ -66,7 +66,7 @@ The script is idempotent: running it again skips what is already done and re-app
 |---|---|
 | 1 | Installs `git`, `curl`, `ca-certificates`, `python3-venv` and `python3-pip`. |
 | 2 | Clones the bridges' collector ([docc-lab/opentelemetry-collector-contrib](https://github.com/docc-lab/opentelemetry-collector-contrib), branch `retctx-reject-impl`) and [DeathStarBench](https://github.com/delimitrou/DeathStarBench) with its submodules, next to this repository. An existing clone is left as it is. |
-| 3 | Builds DeathStarBench's load generator, wrk2, and installs it as `/usr/local/bin/wrk`. |
+| 3 | Builds DeathStarBench's load generator, wrk2, with the bursty-rate patch (`utils/wrk2/pareto.patch`), and installs it as `/usr/local/bin/wrk`. |
 | 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): the latest Go (in `/usr/local/go`, added to `PATH` in `~/.bashrc` and `~/.profile`), `protoc`, `protoc-gen-go`, `protoc-gen-go-grpc` and the latest kompose. |
 | 5 | Creates `.venv` in this repository with PyYAML and aiohttp. |
 | 6 | Adds you to the `docker` group. |

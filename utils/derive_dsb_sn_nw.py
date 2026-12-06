@@ -503,7 +503,7 @@ if __name__ == '__main__':
                              "images built with runtime/plugins/otelcol/sdk_retry.go")
     parser.add_argument('--sdk-retry-delay-ms', type=int, default=None, help='BRIDGES_RETRY_DELAY_MS (SDK default 300)')
     parser.add_argument('--generator', choices=('pareto',), default=None,
-                        help='bursty arrival process via the patched wrk2 fork (see run_wrk)')
+                        help='bursty arrival process via the patched wrk2 (utils/wrk2/pareto.patch, see run_wrk)')
     parser.add_argument('--wrk-binary', default='/users/tomislav/DeathStarBench/wrk2/wrk')
     parser.add_argument('--burst-alpha', type=float, default=1.5)
     parser.add_argument('--burst-cap', type=float, default=4.0)
