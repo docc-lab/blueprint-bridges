@@ -4,12 +4,12 @@
 #   build_deploy_dsb.sh -s <wiring_spec> -n <build_name> [options]
 #
 # Reconstructs the full pipeline: (collector image) -> Blueprint wiring into a
-# custom build_<name>/ -> goimports (strip dead-import codegen) -> normalize the
-# otelcol priority-processor config to the CURRENT schema -> env-into-compose ->
+# custom build_<name>/ -> goimports (strip dead-import codegen) -> configure the
+# otelcol priority processor and checkpoint distance -> env-into-compose ->
 # d2k8s (otelcol DaemonSet+Local, wrk2api DaemonSet WITHOUT Local) -> inject
-# Jaeger/otelcol perf env -> node-pin -> (apply) -> (seed). The goimports, config-
-# normalize, perf-env, and pinning steps re-apply fixes that wiring/d2k8s/kompose
-# do NOT produce and that get wiped on every regeneration. --apply first EVICTS
+# Jaeger/otelcol perf env -> node-pin -> (apply) -> (seed). The goimports,
+# perf-env, and pinning steps re-apply fixes that wiring/d2k8s/kompose do NOT
+# produce. Collector options override the shared configuration. --apply first EVICTS
 # whatever DSB-SN variant is currently live (auto-detected from running pods), so
 # only one variant ever occupies the shared-pressure cluster.
 #
@@ -47,8 +47,8 @@ SPEC=""; NAME=""; CPD=""; GC=""; EXTRA=""; COLLECTOR=""
 CPD_MIN=""; CPD_MAX=""
 REVERSE_POLICY=""; REVERSE_PROBABILITY=""
 BUILD_COLLECTOR=0; DO_APPLY=0; DO_SEED=0; DO_NOSEED=0; SKIP_BUILD=0; NOPIN_REQ=0; WRK_DAEMON=1; ANTI=0; ONEPER=0
-# priorityprocessor controller config (rev2-proven defaults; the wiring emits a
-# STALE legacy schema -> step [2] rewrites the block to these current-schema keys).
+# Priority processor defaults match the shared collector configuration.
+# Step [2] applies the requested controller options to each generated build.
 SOFT_PCT=50; HARD_PCT=70; CP_SAFETY=1; FORCE_GC=true; GC_SOFT=1s; GC_ULTRA=0s
 
 die(){ echo "ERROR: $*" >&2; exit 1; }
@@ -277,8 +277,8 @@ GOIMPORTS="$(go env GOPATH)/bin/goimports"
 "$GOIMPORTS" -w "$BUILD/docker" || die "goimports failed"
 
 # 2. otelcol config.yaml: configure the collector pipeline + set cpd -------------
-#    DEFAULT: normalize the priority processor to the CURRENT schema (the wiring
-#    emits a stale legacy schema the freshly-built image rejects -> CrashLoopBackOff).
+#    DEFAULT: apply controller options to the priority processor. Replacing the
+#    block also supports older collector checkouts with legacy threshold keys.
 #    `--collector passthrough`: strip BOTH priority and memory_limiter, leaving a
 #    clean passthrough pipeline (receivers -> batch -> exporters). Use this for
 #    OVERHEAD experiments where the collector must impose NO shedding/limiting of its
