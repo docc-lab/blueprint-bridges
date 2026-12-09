@@ -71,6 +71,9 @@ func (n *golangHttpServer) Name() string {
 
 // Generates the HTTP Server handler
 func (node *golangHttpServer) GenerateFuncs(builder golang.ModuleBuilder) error {
+	if err := builder.Require("github.com/gorilla/mux", "v1.8.1"); err != nil {
+		return err
+	}
 	iface, err := golang.GetGoInterface(builder, node.Wrapped)
 	if err != nil {
 		return err

@@ -22,6 +22,7 @@ const hexDigits = "0123456789abcdef"
 
 // appendJSONString appends s as a JSON string literal, escaped as encoding/json escapes it.
 func appendJSONString(dst []byte, s string) []byte {
+	prefixLen := len(dst)
 	dst = append(dst, '"')
 	start := 0
 	for i := 0; i < len(s); {
@@ -53,11 +54,11 @@ func appendJSONString(dst []byte, s string) []byte {
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size == 1 {
-			dst = append(dst, s[start:i]...)
-			dst = append(dst, `�`...)
-			i += size
-			start = i
-			continue
+			// Go releases differ in whether invalid UTF-8 is replaced by a literal
+			// U+FFFD or its JSON escape. Delegate this uncommon case to the active
+			// standard library; valid text keeps the allocation-free fast path.
+			encoded, _ := json.Marshal(s) // marshaling a string cannot fail
+			return append(dst[:prefixLen], encoded...)
 		}
 		if r == '\u2028' || r == '\u2029' { // escaped: some line-splitting tools treat U+2028/9 as line breaks
 			dst = append(dst, s[start:i]...)

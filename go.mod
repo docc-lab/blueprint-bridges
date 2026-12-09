@@ -1,6 +1,6 @@
 module blueprint-docc-mod
 
-go 1.25.2
+go 1.23.6
 
 require (
 	github.com/bits-and-blooms/bloom v2.0.3+incompatible // indirect

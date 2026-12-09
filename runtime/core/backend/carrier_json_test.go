@@ -13,6 +13,19 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+func TestAppendJSONStringMatchesJSON(t *testing.T) {
+	for _, s := range append(carrierStrings, "literal \ufffd", "prefix\n\xff\xfe", "\xf0\x9f", "\xc0\xaf") {
+		want, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := appendJSONString([]byte("prefix:"), s)
+		if string(got) != "prefix:"+string(want) {
+			t.Errorf("input %q: got %q, want %q", s, got, "prefix:"+string(want))
+		}
+	}
+}
+
 // reflectCarrier is the reference: what encoding/json produces for the carrier.  Values that
 // are not valid UTF-8 go base64 (RawURL) into "baggage_bin" instead of "baggage" (written out
 // here on its own, not with the code under test), and "baggage_bin" is left out when there are
@@ -74,7 +87,7 @@ func TestEncodeTraceCarrierMatchesReflection(t *testing.T) {
 			t.Fatalf("AddBaggageToTraceContext\n got %s\nwant %s (%v)", got, want, err)
 		}
 		// and it still round-trips through the receiver, every value exactly (binary ones too)
-		cfg2, bag2, err := GetSpanContext(want)
+		cfg2, bag2, err := GetSpanContext(EncodeTraceCarrier(sc, baggage))
 		if err != nil || cfg2.TraceID != tid || cfg2.SpanID != sid || len(bag2) != len(baggage) {
 			t.Fatalf("round trip: %v %v %v", err, cfg2, bag2)
 		}

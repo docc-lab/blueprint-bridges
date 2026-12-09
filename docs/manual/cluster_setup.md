@@ -67,7 +67,7 @@ The script is idempotent: running it again skips what is already done and re-app
 | 1 | Installs `git`, `curl`, `ca-certificates`, `python3-venv` and `python3-pip`. |
 | 2 | Clones the bridges' collector ([docc-lab/opentelemetry-collector-contrib](https://github.com/docc-lab/opentelemetry-collector-contrib), branch `retctx-reject-impl`) and [DeathStarBench](https://github.com/delimitrou/DeathStarBench) with its submodules, next to this repository. An existing clone is left as it is. |
 | 3 | Builds DeathStarBench's load generator, wrk2, with the bursty-rate patch (`utils/wrk2/pareto.patch`), and installs it as `/usr/local/bin/wrk`. |
-| 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): the latest Go (in `/usr/local/go`, added to `PATH` in `~/.bashrc` and `~/.profile`), `protoc`, `protoc-gen-go`, `protoc-gen-go-grpc` and the latest kompose. |
+| 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): a supported Go installation (reused when present, otherwise installed in `/usr/local/go`), `protoc`, pinned `protoc-gen-go`, `protoc-gen-go-grpc` and `goimports`, and the latest kompose. |
 | 5 | Creates `.venv` in this repository with PyYAML and aiohttp. |
 | 6 | Adds you to the `docker` group. |
 | 7 | Deploys the image registry: namespace `registry`, a 20 GiB volume, and the service on NodePort 30000 ([`utils/registry-*.yaml`](../../utils)). |
@@ -92,6 +92,7 @@ Set these in the environment of `setup_environment.sh`:
 
 | Variable | Default | Effect |
 |---|---|---|
+| `GO_VERSION` | reuse supported Go, otherwise latest | Explicit Go release to install (minimum 1.23.6) |
 | `CPU_GHZ` | `2.2` | Target CPU frequency in stage 8. |
 | `COLLECTOR_REPO` | `https://github.com/docc-lab/opentelemetry-collector-contrib.git` | Collector repository to clone. |
 | `COLLECTOR_BRANCH` | `retctx-reject-impl` | Collector branch to clone. |

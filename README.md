@@ -73,6 +73,10 @@ repository. Trace reconstruction is not part of this repository.
 
 ## Getting started
 
+Blueprint supports **Go 1.23.6 and newer**. The separate collector build tools require
+Go 1.24.4 or newer; see the [requirements](docs/manual/requirements.md) for details
+and the tested compatibility matrix.
+
 Start with Blueprint's [requirements](docs/manual/requirements.md) and
 [getting started](docs/manual/gettingstarted.md) guide.
 

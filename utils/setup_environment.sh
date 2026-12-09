@@ -12,7 +12,7 @@
 #        (apt: build-essential libssl-dev libz-dev luarocks; luarocks install luasocket;
 #        make; install to /usr/local/bin/wrk)
 #   4. Toolchain via install_blueprint_deps.sh:
-#        - Go (latest, from go.dev tarball, NOT apt; PATH into ~/.bashrc + ~/.profile)
+#        - Go (reuse supported installation or install from go.dev; PATH into ~/.bashrc + ~/.profile)
 #        - protobuf compiler + lib (apt: protobuf-compiler libprotobuf-dev)
 #        - Go protoc plugins: protoc-gen-go + protoc-gen-go-grpc
 #        - kompose (latest GitHub release binary)

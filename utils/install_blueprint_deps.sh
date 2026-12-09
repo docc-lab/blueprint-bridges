@@ -2,9 +2,9 @@
 #
 # install_blueprint_deps.sh — install & configure all toolchain deps for Blueprint/DSB-SN.
 #
-#   1. Latest Go (from go.dev tarball, NOT apt) → /usr/local/go, PATH in ~/.bashrc + ~/.profile
+#   1. Reuse Go >= 1.23.6, or install Go from go.dev (GO_VERSION overrides the version).
 #   2. System protobuf compiler + lib (apt: protobuf-compiler libprotobuf-dev)
-#   3. Go protobuf plugins: protoc-gen-go + protoc-gen-go-grpc
+#   3. Pinned Go tools: protoc-gen-go, protoc-gen-go-grpc, goimports
 #   4. kompose (latest GitHub release binary → /usr/local/bin)
 #
 # Idempotent: safe to re-run. Uses sudo for /usr/local + apt (passwordless sudo assumed).
@@ -25,26 +25,42 @@ case "$(uname -m)" in
   *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
 esac
 OS=linux
-GOROOT=/usr/local/go
+BP_GO_ROOT=/usr/local/go
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/go_tool_versions.sh"
 GOBIN_USER="$HOME/go/bin"
 
 # =========================================================================
-log "1/4  Go (latest) → $GOROOT"
-# =========================================================================
-LATEST_GO=$(curl -fsSL "https://go.dev/VERSION?m=text" | head -n1)   # e.g. go1.23.4
-[ -n "$LATEST_GO" ] || { echo "could not resolve latest Go version" >&2; exit 1; }
+log "1/4  Go (minimum 1.23.6)"
+# Reuse a supported toolchain instead of silently replacing it on every run.
+export PATH="$PATH:$BP_GO_ROOT/bin:$GOBIN_USER"
 CURRENT_GO=""
-[ -x "$GOROOT/bin/go" ] && CURRENT_GO=$("$GOROOT/bin/go" version | awk '{print $3}')
-
-if [ "$CURRENT_GO" = "$LATEST_GO" ]; then
-  echo "Go already at $LATEST_GO — skipping download."
+if command -v go >/dev/null; then
+  CURRENT_GO=$(GOTOOLCHAIN=local go version | awk '{print $3}')
+fi
+TARGET_GO=${GO_VERSION:-}
+if [ -n "$TARGET_GO" ]; then
+  TARGET_GO="go${TARGET_GO#go}"
+elif [[ "$CURRENT_GO" =~ ^go[0-9]+\.[0-9]+\.[0-9]+$ ]] && \
+     dpkg --compare-versions "${CURRENT_GO#go}" ge 1.23.6; then
+  TARGET_GO=$CURRENT_GO
 else
-  TARBALL="${LATEST_GO}.${OS}-${ARCH}.tar.gz"
-  echo "installing $LATEST_GO (was: ${CURRENT_GO:-none})"
+  TARGET_GO=$(curl -fsSL "https://go.dev/VERSION?m=text" | head -n1)
+fi
+[[ "$TARGET_GO" =~ ^go[0-9]+\.[0-9]+\.[0-9]+$ ]] && \
+  dpkg --compare-versions "${TARGET_GO#go}" ge 1.23.6 || {
+    echo "Blueprint needs Go >= 1.23.6; got '$TARGET_GO'" >&2; exit 1;
+  }
+if [ "$CURRENT_GO" = "$TARGET_GO" ]; then
+  echo "Reusing $CURRENT_GO"
+else
+  TARBALL="${TARGET_GO}.${OS}-${ARCH}.tar.gz"
+  echo "installing $TARGET_GO (was: ${CURRENT_GO:-none})"
   curl -fsSL -o "/tmp/${TARBALL}" "https://go.dev/dl/${TARBALL}"
-  sudo rm -rf "$GOROOT"
+  sudo rm -rf "$BP_GO_ROOT"
   sudo tar -C /usr/local -xzf "/tmp/${TARBALL}"
   rm -f "/tmp/${TARBALL}"
+  export PATH="$BP_GO_ROOT/bin:$PATH"
 fi
 
 # PATH config in ~/.bashrc and ~/.profile (idempotent, marker-guarded).
@@ -76,10 +92,11 @@ sudo apt-get install -y protobuf-compiler libprotobuf-dev
 protoc --version
 
 # =========================================================================
-log "3/4  Go protobuf plugins (protoc-gen-go + protoc-gen-go-grpc)"
+log "3/4  Go code-generation tools (pinned for compatibility)"
 # =========================================================================
-go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+go install "google.golang.org/protobuf/cmd/protoc-gen-go@$PROTOC_GEN_GO_VERSION"
+go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@$PROTOC_GEN_GO_GRPC_VERSION"
+go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION"
 echo "installed to $(go env GOPATH)/bin :"
 ls -1 "$(go env GOPATH)/bin" | grep -E 'protoc-gen-go' || warn "plugins not found in GOPATH/bin"
 
@@ -104,5 +121,6 @@ cat <<SUMMARY
   protoc           : $(protoc --version)
   protoc-gen-go    : $(command -v protoc-gen-go || echo MISSING)
   protoc-gen-go-grpc: $(command -v protoc-gen-go-grpc || echo MISSING)
+  goimports        : $(command -v goimports || echo MISSING)
   kompose          : $(kompose version 2>/dev/null | head -n1)
 SUMMARY

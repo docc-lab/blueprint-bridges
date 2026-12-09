@@ -273,7 +273,7 @@ grep -qE "wrk2api_service_${SUF}_ctr|wrk2api-service-${VARIANT}-ctr" "$COMPOSE" 
 #     fails on every service. goimports strips genuinely-unused imports per file.
 echo "=== [1c] goimports -w (strip dead-import codegen) ==="
 GOIMPORTS="$(go env GOPATH)/bin/goimports"
-[ -x "$GOIMPORTS" ] || { echo "   installing goimports..."; go install golang.org/x/tools/cmd/goimports@latest || die "goimports install failed"; }
+[ -x "$GOIMPORTS" ] || { echo "   installing goimports..."; source "$UTILS/go_tool_versions.sh"; go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION" || die "goimports install failed"; }
 "$GOIMPORTS" -w "$BUILD/docker" || die "goimports failed"
 
 # 2. otelcol config.yaml: configure the collector pipeline + set cpd -------------

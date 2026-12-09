@@ -16,6 +16,7 @@ import (
 	cp "github.com/otiai10/copy"
 	"golang.org/x/exp/slog"
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/semver"
 )
 
 // Implements [golang.WorkspaceBuilder].
@@ -206,12 +207,16 @@ func (workspace *WorkspaceBuilderImpl) Finish() error {
 
 	// Rewrite the go.mod files to redirect to local modules
 	for moduleSubDir, moduleName := range workspace.Modules {
-		workspace.updateModfile(moduleSubDir, moduleName)
+		if err := workspace.updateModfile(moduleSubDir, moduleName); err != nil {
+			return err
+		}
 	}
 
 	// Resolve imported packages for generated modules
 	for moduleSubDir := range workspace.GeneratedModules {
-		workspace.goModTidy(moduleSubDir)
+		if err := workspace.goModTidy(moduleSubDir); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -238,6 +243,14 @@ func (workspace *WorkspaceBuilderImpl) updateModfile(moduleSubDir string, module
 
 		// Add a replace for everything, regardless of whether the module uses it
 		modFile.AddReplace(otherModfile.Module.Mod.Path, "", "../"+otherModuleSubDir, "")
+		if _, generated := workspace.GeneratedModules[moduleSubDir]; generated {
+			if _, siblingGenerated := workspace.GeneratedModules[otherModuleSubDir]; !siblingGenerated {
+				// A replace alone does not seed dependency versions for go mod tidy.
+				// Reuse the source modules' constraints instead of resolving generated
+				// imports to @latest (which can require a newer Go toolchain).
+				inheritRequirements(modFile, otherModfile)
+			}
+		}
 	}
 
 	// Format and overwrite the new modfile
@@ -247,6 +260,18 @@ func (workspace *WorkspaceBuilderImpl) updateModfile(moduleSubDir string, module
 	}
 	modFileName := filepath.Join(workspace.WorkspaceDir, moduleSubDir, "go.mod")
 	return os.WriteFile(modFileName, data, 0755)
+}
+
+func inheritRequirements(dst, src *modfile.File) {
+	for _, required := range src.Require {
+		version := required.Mod.Version
+		for _, existing := range dst.Require {
+			if existing.Mod.Path == required.Mod.Path && semver.Compare(existing.Mod.Version, version) > 0 {
+				version = existing.Mod.Version
+			}
+		}
+		dst.AddRequire(required.Mod.Path, version)
+	}
 }
 
 func rel(path string) string {
@@ -268,7 +293,10 @@ func (workspace *WorkspaceBuilderImpl) goModTidy(moduleSubDir string) error {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	slog.Info(fmt.Sprintf("go mod tidy (%v)", rel(cmd.Dir)))
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return blueprint.Errorf("go mod tidy (%s): %v\n%s", rel(cmd.Dir), err, out.String())
+	}
+	return nil
 }
 
 func (workspace *WorkspaceBuilderImpl) ImplementsBuildContext() {}
