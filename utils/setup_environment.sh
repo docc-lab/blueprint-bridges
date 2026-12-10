@@ -16,7 +16,7 @@
 #        - protobuf compiler + lib (apt: protobuf-compiler libprotobuf-dev)
 #        - Go protoc plugins: protoc-gen-go + protoc-gen-go-grpc
 #        - kompose (latest GitHub release binary)
-#   5. Python venv with d2k8s requirements (pyyaml) + the seeder dep (aiohttp)
+#   5. Python venv with build, seeding, experiment, and plotting requirements
 #   6. Add the current user to the 'docker' group
 #   7. Apply the in-cluster docker registry (namespace + pvc + deployment + service)
 #   8. Pin all k8s nodes' CPUs to 2.2 GHz for deterministic clocks across runs
@@ -50,7 +50,7 @@ STAGES (all idempotent)
   3/8  build wrk2              DeathStarBench's load generator, patched for -D pareto -> /usr/local/bin/wrk
   4/8  toolchain               Go (go.dev tarball, PATH into ~/.bashrc + ~/.profile),
                                protobuf compiler+lib, protoc-gen-go(-grpc), kompose
-  5/8  python venv             .venv in this repository, with pyyaml + aiohttp (seeder)
+  5/8  python venv             .venv in this repository, with utils/requirements.txt
   6/8  docker group            adds $USER to 'docker' (newgrp docker / re-login after)
   7/8  in-cluster registry     namespace+pvc+deployment+service at NodePort 30000
                                (skipped with a notice if kubectl is unreachable)
@@ -79,7 +79,7 @@ EXAMPLES
 AFTER IT FINISHES
   1. source ~/.bashrc              (pick up the Go PATH)
   2. newgrp docker                 (or re-login, for docker without sudo)
-  3. source .venv/bin/activate     (from this repository: pyyaml + aiohttp for the build/seed scripts)
+  3. source .venv/bin/activate     (from this repository: build, seed, and experiment dependencies)
   4. re-run 'utils/pin-cpu-22ghz.sh pin <ghz> --all' after ANY node reboot (pin is not persistent)
 EOHELP
 exit "${1:-0}"
@@ -160,8 +160,8 @@ log "5/8  python venv + deps -> $VENV"
 # =========================================================================
 [ -d "$VENV" ] || python3 -m venv "$VENV"
 "$VENV/bin/pip" install --upgrade pip -q
-"$VENV/bin/pip" install -q -r "$BP_ROOT/d2k8s/requirements.txt"   # pyyaml (d2k8s + pin/perf helpers)
-"$VENV/bin/pip" install -q aiohttp                                # init_social_graph.py seeder
+"$VENV/bin/pip" install -q -r "$SCRIPT_DIR/requirements.txt"
+"$VENV/bin/pip" check
 echo "venv ready: $VENV"
 
 # =========================================================================
@@ -182,7 +182,13 @@ if kubectl cluster-info >/dev/null 2>&1; then
   kubectl apply -f "$SCRIPT_DIR/registry-pvc.yaml" \
                 -f "$SCRIPT_DIR/registry-deployment.yaml" \
                 -f "$SCRIPT_DIR/registry-service.yaml"
-  echo "registry applied."
+  if ! kubectl -n registry rollout status deployment/docker-registry --timeout=180s; then
+    kubectl -n registry get pods,pvc -o wide
+    kubectl -n registry describe deployment/docker-registry
+    echo "ERROR: registry did not become ready; check storage and image pulls." >&2
+    exit 1
+  fi
+  echo "registry ready."
 else
   warn "kubectl cluster not reachable — skipping registry apply. Run later:"
   warn "  kubectl create namespace registry --dry-run=client -o yaml | kubectl apply -f -"
@@ -209,11 +215,11 @@ Next steps:
   1. Open a NEW shell (or: source ~/.bashrc) to pick up the Go PATH.
   2. For docker without sudo: log out/in, or run 'newgrp docker'.
   3. Activate the venv before running build_deploy_dsb.sh so its 'python3' has
-     pyyaml + aiohttp (the build script and seeder call 'python3' directly):
+     all build, seed, and experiment dependencies (scripts call python3 directly):
          source $VENV/bin/activate
   4. Build + deploy a variant, e.g.:
          cd $BP_ROOT
-         utils/build_deploy_dsb.sh -s docker_pb_es -n pb_test --cpd 2 --gc natural --apply --seed
+         utils/build_deploy_dsb.sh -s docker_pb_es -n pb_test --cpd 2 --gc natural --build-collector --apply --seed
 
 Locations:
   collector       : $BASE/opentelemetry-collector-contrib

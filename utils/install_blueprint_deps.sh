@@ -94,9 +94,9 @@ protoc --version
 # =========================================================================
 log "3/4  Go code-generation tools (pinned for compatibility)"
 # =========================================================================
-go install "google.golang.org/protobuf/cmd/protoc-gen-go@$PROTOC_GEN_GO_VERSION"
-go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@$PROTOC_GEN_GO_GRPC_VERSION"
-go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION"
+GOTOOLCHAIN="$CODEGEN_TOOLCHAIN" go install "google.golang.org/protobuf/cmd/protoc-gen-go@$PROTOC_GEN_GO_VERSION"
+GOTOOLCHAIN="$CODEGEN_TOOLCHAIN" go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@$PROTOC_GEN_GO_GRPC_VERSION"
+GOTOOLCHAIN="$CODEGEN_TOOLCHAIN" go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION"
 echo "installed to $(go env GOPATH)/bin :"
 ls -1 "$(go env GOPATH)/bin" | grep -E 'protoc-gen-go' || warn "plugins not found in GOPATH/bin"
 

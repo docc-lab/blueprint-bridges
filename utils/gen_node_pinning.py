@@ -115,10 +115,14 @@ def schedulable_nodes():
         return None
     nodes = []
     for it in items:
-        taints = (it.get("spec") or {}).get("taints") or []
-        if any(t.get("effect") == "NoSchedule" for t in taints):
+        if it.get("spec", {}).get("unschedulable"):
             continue
-        nodes.append(it["metadata"]["name"])
+        if not any(c["type"] == "Ready" and c["status"] == "True" for c in it.get("status", {}).get("conditions", [])):
+            continue
+        taints = (it.get("spec") or {}).get("taints") or []
+        if any(t.get("effect") in ("NoSchedule", "NoExecute") for t in taints):
+            continue
+        nodes.append(it["metadata"]["labels"]["kubernetes.io/hostname"])
 
     def key(n):
         m = re.search(r"(\d+)$", n)

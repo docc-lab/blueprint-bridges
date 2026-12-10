@@ -35,10 +35,10 @@ FROM golang:{{.GoVersion}}-bookworm AS {{.ProcName}}
 COPY ./{{.ProcName}} /src
 
 WORKDIR /src
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 RUN mkdir /{{.ProcName}}
-RUN go build -o /{{.ProcName}} ./{{.ProcName}}
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build go build -o /{{.ProcName}} ./{{.ProcName}}
 
 #
 # custom docker build commands provided by goproc.Process {{.ProcName}}

@@ -1,0 +1,7 @@
+# Build/deploy, seeding, experiment runners, and plotting (Ubuntu 22.04 / Python 3.10+).
+-r ../d2k8s/requirements.txt
+aiohttp>=3.9,<4
+psutil>=5.9,<8
+matplotlib>=3.8,<4
+numpy>=1.26,<3
+Pillow>=10,<13

@@ -47,151 +47,79 @@ def run_kompose(docker_compose_path, output_dir=None):
         os.chdir(original_dir)
         print(f"[DEBUG] CWD in finally: {os.getcwd()}")
 
-def update_image_references(output_dir, registry_url):
-    """Update image references in Kubernetes manifests to use the specified registry."""
-    for yaml_file in Path(output_dir).glob('*.yaml'):
-        if not yaml_file.name.endswith('-deployment.yaml'):
+def image_reference(service_name, service, registry):
+    """Use the same destination for image pushes and generated manifests."""
+    image = service.get("image", service_name)
+    if "build" in service:
+        name = image.rsplit("/", 1)[-1].split(":", 1)[0].replace("_", "-")
+        return f"{registry}/{name}:{IMAGE_TAG}"
+    if image.startswith(registry + "/"):
+        return image
+    if "@" in image:
+        name, digest = image.split("@", 1)
+        tag = digest.replace(":", "-")
+    elif ":" in image.rsplit("/", 1)[-1]:
+        name, tag = image.rsplit(":", 1)
+    else:
+        name, tag = image, "latest"
+    return f"{registry}/{name.replace('/', '-').replace('_', '-').replace(':', '-')}:{tag}"
+
+
+def update_image_references(output_dir, registry_url, services):
+    images = {name.replace("_", "-"): image_reference(name, service, registry_url)
+              for name, service in services.items()}
+    for yaml_file in Path(output_dir).glob("*.yaml"):
+        with yaml_file.open() as f:
+            doc = yaml.safe_load(f)
+        if not doc or doc.get("kind") not in ("Deployment", "DaemonSet", "StatefulSet"):
             continue
-            
-        print(f"[DEBUG] Updating image references in {yaml_file}")
-        with open(yaml_file, 'r') as f:
-            content = yaml.safe_load(f)
-        
-        # Update image in container spec
-        if 'spec' in content and 'template' in content['spec']:
-            template = content['spec']['template']
-            if 'spec' in template and 'containers' in template['spec']:
-                for container in template['spec']['containers']:
-                    if 'image' in container:
-                        # Get the original image name
-                        original_image = container['image']
-                        # Only update if not already using the registry
-                        if not original_image.startswith(f"{registry_url}/"):
-                            # Use the same logic as build_and_push_images
-                            if ':' in original_image:
-                                # Image has a tag, split on the last colon to separate name from tag
-                                image_name_with_namespace, original_tag = original_image.rsplit(':', 1)
-                                # Replace slashes with dashes and underscores with dashes in the image name
-                                image_name = image_name_with_namespace.replace('/', '-').replace('_', '-')
-                                # Use the original tag
-                                new_image = f"{registry_url}/{image_name}:{original_tag}"
-                            else:
-                                # No tag specified, replace slashes and underscores with dashes, use latest
-                                image_name = original_image.replace('/', '-').replace('_', '-')
-                                new_image = f"{registry_url}/{image_name}:{IMAGE_TAG}"
-                            
-                            print(f"[DEBUG] Updating image {original_image} -> {new_image}")
-                            container['image'] = new_image
-        
-        # Write back the updated content
-        with open(yaml_file, 'w') as f:
-            yaml.dump(content, f, default_flow_style=False)
+        name = doc["metadata"]["name"]
+        if name not in images:
+            raise ValueError(f"no Compose service matches generated workload {name}")
+        for container in doc["spec"]["template"]["spec"]["containers"]:
+            container["image"] = images[name]
+        with yaml_file.open("w") as f:
+            yaml.safe_dump(doc, f, sort_keys=False)
+
 
 def build_and_push_images(services, registry_url, docker_compose_dir, selected_services=None):
-    """Build and push Docker images for selected services, including pulling and retagging official images."""
-    original_dir = os.getcwd()
-    try:
-        os.chdir(docker_compose_dir)
-        
-        # Filter services if specific services are requested. The CLI list is
-        # pre-normalized to hyphenated form (matches the kompose-generated
-        # k8s names), but compose dict keys still contain underscores, so
-        # normalize each key before comparison.
-        if selected_services:
-            selected_set = set(selected_services)
-            services_to_process = {
-                k: v for k, v in services.items()
-                if k.replace('_', '-') in selected_set
-            }
-            print(f"[INFO] Building only selected services: {list(services_to_process.keys())}")
+    """Fail immediately if any build, pull, tag, or push fails."""
+    selected = set(selected_services or (name.replace("_", "-") for name in services))
+    unknown = selected - {name.replace("_", "-") for name in services}
+    if unknown:
+        raise ValueError(f"unknown services: {', '.join(sorted(unknown))}")
+    done = set()
+    for name, service in services.items():
+        if name.replace("_", "-") not in selected:
+            continue
+        image = image_reference(name, service, registry_url)
+        if image in done:
+            continue
+        if "build" in service:
+            build = service["build"]
+            if isinstance(build, str):
+                build = {"context": build}
+            context = Path(build.get("context", "."))
+            command = ["docker", "build", "-t", image, "-f",
+                       str(context / build.get("dockerfile", "Dockerfile"))]
+            args = build.get("args", {})
+            if isinstance(args, dict):
+                args = [key if value is None else f"{key}={value}" for key, value in args.items()]
+            for arg in args:
+                command += ["--build-arg", str(arg)]
+            command.append(str(context))
+            subprocess.run(command, cwd=docker_compose_dir, check=True)
         else:
-            services_to_process = services
-            print(f"[INFO] Building all services: {list(services_to_process.keys())}")
-        
-        for service_name, service_config in services_to_process.items():
-            # If build context is specified, build and push as before
-            if 'build' in service_config:
-                build_context = service_config['build']
-                if isinstance(build_context, dict):
-                    context = build_context.get('context', '.')
-                else:
-                    context = build_context
+            upstream = service.get("image")
+            if not upstream:
+                raise ValueError(f"{name}: neither build nor image specified")
+            if upstream == image:
+                continue
+            subprocess.run(["docker", "pull", upstream], check=True)
+            subprocess.run(["docker", "tag", upstream, image], check=True)
+        subprocess.run(["docker", "push", image], check=True)
+        done.add(image)
 
-                image_name = service_config.get('image', service_name)
-                # Use only the last part after the last slash, replace underscores with dashes
-                image_name = image_name.split('/')[-1].replace('_', '-')
-                full_image_name = f"{registry_url}/{image_name}:{IMAGE_TAG}"
-
-                print(f"[INFO] Building image for {service_name}")
-                print(f"[DEBUG] Build context: {context}")
-                print(f"[DEBUG] Image name: {full_image_name}")
-
-                # build_cmd = ['docker', 'build', '-t', full_image_name, context]
-                build_cmd = ['docker', 'build', '--no-cache', '-t', full_image_name, context]
-                # result = subprocess.run(build_cmd, capture_output=True, text=True)
-                result = subprocess.run(build_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                if result.returncode != 0:
-                    print(f"[ERROR] Failed to build {service_name}: {result.stderr}")
-                    continue
-                print(f"[INFO] Successfully built {full_image_name}")
-
-                print(f"[INFO] Pushing {full_image_name}")
-                push_cmd = ['docker', 'push', full_image_name]
-                # result = subprocess.run(push_cmd, capture_output=True, text=True)
-                result = subprocess.run(push_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                if result.returncode != 0:
-                    print(f"[ERROR] Failed to push {service_name}: {result.stderr}")
-                    continue
-                print(f"[INFO] Successfully pushed {full_image_name}")
-            # If no build context but an image is specified, pull, tag, and push
-            elif 'image' in service_config:
-                original_image = service_config['image']
-                # Only retag/push if not already using the registry
-                if not original_image.startswith(f"{registry_url}/"):
-                    # Extract the image name and tag properly
-                    # Handle cases like "jaegertracing/all-in-one:latest"
-                    
-                    # Check if there's already a tag
-                    if ':' in original_image:
-                        # Image has a tag, split on the last colon to separate name from tag
-                        image_name_with_namespace, original_tag = original_image.rsplit(':', 1)
-                        # Replace slashes with dashes and underscores with dashes in the image name
-                        image_name = image_name_with_namespace.replace('/', '-').replace('_', '-')
-                        # Use the original tag
-                        full_image_name = f"{registry_url}/{image_name}:{original_tag}"
-                    else:
-                        # No tag specified, replace slashes and underscores with dashes, use latest
-                        image_name = original_image.replace('/', '-').replace('_', '-')
-                        full_image_name = f"{registry_url}/{image_name}:latest"
-                    
-                    print(f"[INFO] Pulling official image for {service_name}: {original_image}")
-                    pull_cmd = ['docker', 'pull', original_image]
-                    # result = subprocess.run(pull_cmd, capture_output=True, text=True)
-                    result = subprocess.run(pull_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                    if result.returncode != 0:
-                        print(f"[ERROR] Failed to pull {original_image}: {result.stderr}")
-                        continue
-                    print(f"[INFO] Tagging {original_image} as {full_image_name}")
-                    tag_cmd = ['docker', 'tag', original_image, full_image_name]
-                    # result = subprocess.run(tag_cmd, capture_output=True, text=True)
-                    result = subprocess.run(tag_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                    if result.returncode != 0:
-                        print(f"[ERROR] Failed to tag {original_image}: {result.stderr}")
-                        continue
-                    print(f"[INFO] Pushing {full_image_name}")
-                    push_cmd = ['docker', 'push', full_image_name]
-                    # result = subprocess.run(push_cmd, capture_output=True, text=True)
-                    result = subprocess.run(push_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                    if result.returncode != 0:
-                        print(f"[ERROR] Failed to push {full_image_name}: {result.stderr}")
-                        continue
-                    print(f"[INFO] Successfully pushed {full_image_name}")
-                else:
-                    print(f"[INFO] Skipping {service_name} - image already uses registry prefix")
-            else:
-                print(f"[INFO] Skipping {service_name} - no build context or image specified")
-    finally:
-        os.chdir(original_dir)
 
 def convert_underscores_to_dashes(yaml_content):
     """Convert underscores to dashes in Kubernetes resource names."""
@@ -367,8 +295,9 @@ def main():
     parser.add_argument('docker_compose_file', help='Path to the Docker Compose file')
     parser.add_argument('output_dir', help='Output directory for Kubernetes manifests')
     parser.add_argument('--registry', help='Docker registry URL (e.g., localhost:5000)', required=True)
-    parser.add_argument('--skip-build', action='store_true', help='Skip building and pushing Docker images')
-    parser.add_argument('--build-only', action='store_true', help='Only build and push Docker images; skip kompose conversion and manifest generation (k8s manifests left untouched)')
+    build_mode = parser.add_mutually_exclusive_group()
+    build_mode.add_argument('--skip-build', action='store_true', help='Skip building and pushing Docker images')
+    build_mode.add_argument('--build-only', action='store_true', help='Only build and push Docker images; skip kompose conversion and manifest generation (k8s manifests left untouched)')
     parser.add_argument('--daemon-services', help='Comma-separated list of services to convert to DaemonSets')
     parser.add_argument('--no-local-policy',
                         help='Comma-separated list of daemonset services that should NOT get '
@@ -425,7 +354,7 @@ def main():
 
         # Step 2: Update image references in the generated manifests
         print("[INFO] Step 2: Updating image references in Kubernetes manifests")
-        update_image_references(args.output_dir, args.registry)
+        update_image_references(args.output_dir, args.registry, parse_docker_compose(args.docker_compose_file))
 
         # Step 3: Process the manifests (convert underscores to dashes, etc.)
         print("[INFO] Step 3: Processing Kubernetes manifests")
@@ -438,7 +367,13 @@ def main():
         docker_compose_dir = os.path.dirname(os.path.abspath(args.docker_compose_file))
         build_and_push_images(services, args.registry, docker_compose_dir, selected_services)
     
-    print(f"[INFO] Kubernetes manifests have been written to {args.output_dir}")
+    if args.build_only:
+        print("[INFO] Images built and pushed successfully; existing manifests preserved")
+    else:
+        print(f"[INFO] Kubernetes manifests have been written to {args.output_dir}")
 
 if __name__ == "__main__":
-    main() 
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ERROR: {error}")

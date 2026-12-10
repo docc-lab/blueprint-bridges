@@ -205,6 +205,9 @@ def main():
         if apply_pinning_to_deployment(dep_path, pin_map, dry_run=args.dry_run):
             updated += 1
 
+    if updated == 0:
+        sys.exit("Error: placement matched no Deployments; check service names and variant suffix")
+
     if args.dry_run:
         print(f"[dry-run] Would update {updated} deployment(s).")
     else:

@@ -76,25 +76,17 @@ def getEdges(file):
 
 
 def printResults(results):
-  result_type_count = {}
+  counts = {}
   for result in results:
-    try:
-      result_type_count[result] += 1
-    except KeyError:
-      result_type_count[result] = 1
-  for result_type, count in result_type_count.items():
-    # Check if it's an HTTP error response (starts with status code)
-    if result_type.startswith(('200', '201', '202', '204')):
-      print('Succeeded:', count)
-    elif result_type == '' or result_type == '{}' or result_type.startswith('Success'):
-      print('Succeeded:', count)
-    elif '500 Internal Server Error' in result_type or result_type.startswith('500'):
-      print('Failed:', count, 'Error:', 'Internal Server Error')
-    elif result_type.startswith(('4', '5')):
-      # HTTP error status code
-      print('Failed:', count, 'Error:', result_type.strip())
-    else:
-      print('Failed:', count, 'Error:', result_type.strip())
+    counts[result] = counts.get(result, 0) + 1
+  print('Succeeded:', counts.get('Success', 0))
+  failed = 0
+  for result, count in counts.items():
+    if result != 'Success':
+      print('Failed:', count, 'Error:', result)
+      failed += count
+  if failed:
+    raise RuntimeError(f'{failed} social graph operations failed; initialization incomplete')
 
 
 async def register(addr, nodes, limit=200):

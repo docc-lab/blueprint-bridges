@@ -37,12 +37,14 @@ UTILS=$REPO/utils
 # Locations, overridable from the environment (see --help). The wiring specs read the same variables.
 export BLUEPRINT_REGISTRY=${BLUEPRINT_REGISTRY:-10.10.1.1:30000}
 export BLUEPRINT_COLLECTOR_SRC=${BLUEPRINT_COLLECTOR_SRC:-$(dirname "$REPO")/opentelemetry-collector-contrib}
+export IMAGE_TAG=${IMAGE_TAG:-v$(date -u +%Y%m%d-%H%M%S)}
 REGISTRY=$BLUEPRINT_REGISTRY
 COLLECTOR_SRC=$BLUEPRINT_COLLECTOR_SRC
 SEED_HOST=${SEED_HOST:-${REGISTRY%%:*}}   # any node address reaches a NodePort; default: the registry host
 SEED_DIR=$DSB/scripts                     # the seeder reads datasets/ relative to its working directory
 SEED_PY=$DSB/scripts/init_social_graph.py
 
+NODEPIN=""; WAIT_TIMEOUT=600
 SPEC=""; NAME=""; CPD=""; GC=""; EXTRA=""; COLLECTOR=""
 CPD_MIN=""; CPD_MAX=""
 REVERSE_POLICY=""; REVERSE_PROBABILITY=""
@@ -112,16 +114,18 @@ PLACEMENT (stage [6]; generated only if node-pinning-<name>.yaml is absent)
                        from `kubectl get nodes` (tainted control-plane excluded);
                        needs >= 14 schedulable nodes. Caches/DBs ride with their
                        service; near-idle userid+tracepressure share the CP node.
+  --node-pinning FILE   Use a custom placement file (node hostnames and service names).
+  --wait-timeout SEC    Total rollout readiness deadline (default: 600 seconds).
   --no-pin-requests    Placement-only: nodeSelector but NO CPU requests/limits
                        (don't over-reserve cores). Applies to generated AND
                        pre-existing pinning files.
   --wrk2api-deploy     wrk2api as a single pinnable Deployment instead of the
-                       per-node DaemonSet. REQUIRED for --anti-affinity /
-                       --one-per-node to also isolate the frontend hop.
+                       per-node DaemonSet. Implied by --anti-affinity /
+                       --one-per-node.
 
 DEPLOY
   --apply              Evict whatever DSB-SN variant is live (auto-detected from
-                       otelcol-<v>-ctr pods), apply this build, wait for Running.
+                       otelcol-<v>-ctr pods), apply this build, wait for rollout readiness.
   --seed               After apply: expose wrk2api as a NodePort and seed the social graph
                        (needs the Python venv, which provides aiohttp).
   --noseed             After apply: expose wrk2api as a NodePort only (zero-work variants have
@@ -193,6 +197,8 @@ while [ $# -gt 0 ]; do
     --soft) SOFT_PCT=$2; shift 2;;
     --hard) HARD_PCT=$2; shift 2;;
     --cp-safety) CP_SAFETY=$2; shift 2;;
+    --node-pinning) NODEPIN=$2; shift 2;;
+    --wait-timeout) WAIT_TIMEOUT=$2; shift 2;;
     --no-pin-requests) NOPIN_REQ=1; shift;;
     --wrk2api-deploy) WRK_DAEMON=0; shift;;       # wrk2api as a Deployment (pinnable), NOT a per-node DaemonSet
     --anti-affinity) ANTI=1; shift;;              # placement: no co-located traced call edges (implies pin wrk2api)
@@ -206,6 +212,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$SPEC" ] && [ -n "$NAME" ] || usage
+[[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "build name may contain only letters, digits, underscores and hyphens"
+[[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout must be positive seconds"
+[ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
+if [ -n "$NODEPIN" ]; then
+  NODEPIN=$(realpath "$NODEPIN") || die "invalid --node-pinning path"
+  [ -f "$NODEPIN" ] || die "node-pinning file does not exist: $NODEPIN"
+fi
+if [ "$ANTI" = 1 ] || [ "$ONEPER" = 1 ]; then WRK_DAEMON=0; fi
 [ -n "$GC" ] && [ "$GC" != natural ] && [ "$GC" != forced ] && die "--gc must be natural|forced"
 [ -n "$COLLECTOR" ] && [ "$COLLECTOR" != passthrough ] && die "--collector must be: passthrough (more modes TBD)"
 PYTHONPATH="$UTILS${PYTHONPATH:+:$PYTHONPATH}" python3 - "$CPD" "$CPD_MIN" "$CPD_MAX" "$SPEC" "$REVERSE_POLICY" "$REVERSE_PROBABILITY" <<'PY' || die "invalid checkpoint options"
@@ -230,12 +244,6 @@ VARIANT=${NAME//_/-}                       # provisional; re-derived from genera
 BUILD=$DSB/build_$NAME
 K8S=$BUILD/k8s
 echo "=== build_deploy_dsb: spec=$SPEC name=$NAME (provisional variant=$VARIANT) cpd=${CPD:-default} gc=${GC:-default} ==="
-
-# 0. collector base image (bridge processors live here) -------------------------
-if [ "$BUILD_COLLECTOR" = 1 ]; then
-  echo "=== [0] build+push otelcontribcol ==="
-  ( cd "$COLLECTOR_SRC" && ./build-and-push.sh "$REGISTRY" ) || die "collector image build failed"
-fi
 
 # 1. Blueprint wiring -> build_<name>/ ------------------------------------------
 echo "=== [1] wiring: go run wiring/main.go -w $SPEC -o build_$NAME ==="
@@ -273,7 +281,7 @@ grep -qE "wrk2api_service_${SUF}_ctr|wrk2api-service-${VARIANT}-ctr" "$COMPOSE" 
 #     fails on every service. goimports strips genuinely-unused imports per file.
 echo "=== [1c] goimports -w (strip dead-import codegen) ==="
 GOIMPORTS="$(go env GOPATH)/bin/goimports"
-[ -x "$GOIMPORTS" ] || { echo "   installing goimports..."; source "$UTILS/go_tool_versions.sh"; go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION" || die "goimports install failed"; }
+[ -x "$GOIMPORTS" ] || { echo "   installing goimports..."; source "$UTILS/go_tool_versions.sh"; GOTOOLCHAIN="$CODEGEN_TOOLCHAIN" go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION" || die "goimports install failed"; }
 "$GOIMPORTS" -w "$BUILD/docker" || die "goimports failed"
 
 # 2. otelcol config.yaml: configure the collector pipeline + set cpd -------------
@@ -337,7 +345,7 @@ cp "$BUILD/.local.env" "$BUILD/docker/.env" || die "no .local.env"
 set -a; . "$BUILD/docker/.env"; set +a      # export the address map for compose interpolation
 
 # 4. d2k8s: build/push images + emit k8s; otelcol=DaemonSet+Local, wrk2api=DaemonSet (no Local)
-SKIPF=""; [ "$SKIP_BUILD" = 1 ] && SKIPF="--skip-build"
+SKIPF="--skip-build"  # Build only after placement and capacity validation.
 echo "=== [4] d2k8s (otelcol+wrk2api daemonsets; wrk2api no-local-policy)${SKIPF:+ [skip-build]} ==="
 # wrk2api: DaemonSet (default) OR a single Deployment (--wrk2api-deploy) so it can
 # be node-pinned and anti-affined from its backends (un-masks the gateway->svc hop).
@@ -363,7 +371,7 @@ python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} || die "
 #    If no pinning file exists for this build, generate the canonical rev2
 #    asymmetric-pressure placement (hot node-1 = composepost+hometimeline) stamped
 #    with this variant's suffix. An existing file is respected (hand edits kept).
-NODEPIN=$DSB/node-pinning-${NAME}.yaml
+NODEPIN=${NODEPIN:-$DSB/node-pinning-${NAME}.yaml}
 NOREQ=""; [ "$NOPIN_REQ" = 1 ] && NOREQ="--no-requests"   # placement-only (no CPU requests)
 AAFLAG=""; [ "$ANTI" = 1 ] && AAFLAG="--anti-affinity"    # no co-located traced call edges (pins wrk2api too)
 [ "$ONEPER" = 1 ] && AAFLAG="--one-per-node"              # every named service isolated (auto-detected nodes)
@@ -373,6 +381,23 @@ if [ ! -f "$NODEPIN" ]; then
 fi
 echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip requests)} ==="
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"
+
+python3 "$UTILS/deployment_checks.py" prepare "$K8S" || die "readiness probe preparation failed"
+if [ "$SKIP_BUILD" != 1 ] || [ "$DO_APPLY" = 1 ] || [ "$BUILD_COLLECTOR" = 1 ]; then
+  python3 "$UTILS/deployment_checks.py" preflight "$K8S" || die "cluster preflight failed before image builds"
+fi
+
+# 0. collector base image (bridge processors live here) -------------------------
+if [ "$BUILD_COLLECTOR" = 1 ]; then
+  echo "=== [0] build+push otelcontribcol ==="
+  ( cd "$COLLECTOR_SRC" && ./build-and-push.sh "$REGISTRY" ) || die "collector image build failed"
+fi
+
+if [ "$SKIP_BUILD" != 1 ]; then
+  echo "=== build and push validated application images ==="
+  python3 "$REPO/d2k8s/d2k8s.py" --registry "$REGISTRY" --build-only \
+    "$COMPOSE" "$K8S" || die "image build/push failed; deployment aborted"
+fi
 
 echo "=== BUILD COMPLETE -> $K8S ==="
 [ "$DO_APPLY" = 1 ] || { echo "(skip apply; run with --apply to deploy)"; exit 0; }
@@ -393,7 +418,7 @@ if [ -n "$ACTIVE" ]; then
     done
     if [ -n "$DIR" ]; then
       echo "   teardown active variant '$v' via $DIR"
-      kubectl delete -f "$DIR" --ignore-not-found=true --wait=true
+      kubectl delete -f "$DIR" --ignore-not-found=true --wait=true || die "previous deployment teardown failed"
     else
       echo "   teardown active variant '$v' by name (build dir not found)"
       for kind in deployment daemonset statefulset service configmap; do
@@ -405,22 +430,18 @@ if [ -n "$ACTIVE" ]; then
 else
   echo "   no active DSB-SN variant detected (clean apply)"
 fi
-kubectl delete -f "$K8S" --ignore-not-found=true --wait=true >/dev/null 2>&1  # same-variant safety
+kubectl delete -f "$K8S" --ignore-not-found=true --wait=true || die "same-variant teardown failed"  # same-variant safety
 kubectl apply  -f "$K8S" || die "kubectl apply failed"
-echo "=== wait for $VARIANT pods Running ==="
-for i in $(seq 1 120); do
-  total=$(kubectl get pods 2>/dev/null | awk -v v="$VARIANT" '$0 ~ v' | wc -l)
-  run=$(kubectl get pods 2>/dev/null | awk -v v="$VARIANT" '$0 ~ v && $3=="Running"' | wc -l)
-  [ "$total" -gt 0 ] && [ "$run" = "$total" ] && { echo "all $total Running"; break; }
-  echo "[$i/120] $run/$total Running"; sleep 5
-done
+echo "=== wait for $VARIANT workload readiness ==="
+python3 "$UTILS/deployment_checks.py" wait "$K8S" --timeout "$WAIT_TIMEOUT" \
+  || die "deployment did not become ready; seeding aborted"
 
 # 8. NodePort-patch wrk2api (always, for --seed or --noseed), then init_social_graph
 #    ONLY for --seed. --noseed exists for zero-work variants that have no DBs to
 #    seed but still need the wrk2api NodePort for load generation.
 if [ "$DO_SEED" != 1 ] && [ "$DO_NOSEED" != 1 ]; then echo "(skip seed; run with --seed or --noseed)"; exit 0; fi
 echo "=== [8] wrk2api NodePort patch ==="
-kubectl patch service "$WRK_SVC" -p '{"spec":{"type":"NodePort"}}'  # NodePort works on a DaemonSet-backed svc
+kubectl patch service "$WRK_SVC" -p '{"spec":{"type":"NodePort"}}' || die "frontend NodePort update failed"  # NodePort works on a DaemonSet-backed svc
 NP=""
 for i in $(seq 1 15); do
   NP=$(kubectl get svc "$WRK_SVC" -o jsonpath='{.spec.ports[?(@.port==2000)].nodePort}' 2>/dev/null)

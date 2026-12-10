@@ -18,6 +18,7 @@ import time
 from inject_perf_env import GC_MODES, JAEGER_ENV, OTELCOL_ENV, OTELCOL_RES
 import checkpoint_distance
 import reverse_policy
+import deployment_checks
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / "examples/dsb_hotel"
@@ -241,7 +242,7 @@ def parser():
     p.add_argument("--build-collector", action="store_true", help="Build and push the custom collector base image first")
     p.add_argument("--collector-src", type=Path,
                    default=Path(os.environ.get("BLUEPRINT_COLLECTOR_SRC", REPO.parent / "opentelemetry-collector-contrib")))
-    p.add_argument("--collector-toolchain", default="go1.24.13", help="Go toolchain for the collector's older dependencies")
+    p.add_argument("--collector-toolchain", default="auto", help="Collector Go toolchain (auto uses installed Go or the module minimum)")
     p.add_argument("--skip-build", action="store_true", help="Generate Compose and Kubernetes manifests without building/pushing images")
     p.add_argument("--frontend-deploy", action="store_true", help="Use one frontend Deployment instead of a DaemonSet")
     placement = p.add_mutually_exclusive_group()
@@ -297,7 +298,7 @@ def main():
     required = ["go", "goimports", "protoc", "kompose"]
     if not args.skip_build or args.build_collector:
         required.append("docker")
-    if args.apply or args.one_per_node:
+    if args.apply or args.one_per_node or not args.skip_build or args.build_collector:
         required.append("kubectl")
     for command in required:
         if shutil.which(command) is None:
@@ -305,10 +306,6 @@ def main():
     import yaml  # Checked before generation; the shell wrapper activates the venv.
     if not args.skip_build or args.build_collector:
         run(["docker", "info"], stdout=subprocess.DEVNULL)
-    if args.build_collector:
-        collector_env = dict(os.environ, GOTOOLCHAIN=args.collector_toolchain)
-        run([args.collector_src.resolve() / "build-and-push.sh", args.registry],
-            cwd=args.collector_src, env=collector_env)
     suffix = "hotel_" + args.spec.removeprefix("docker_") + args.extra
     variant = suffix.replace("_", "-")
     build_env = dict(os.environ, IMAGE_TAG=args.image_tag,
@@ -338,8 +335,7 @@ def main():
         daemon += "," + frontend
         no_local = ["--no-local-policy", frontend]
     manifests = output / "k8s"
-    # Use the shared social-network conversion; build images below with checked
-    # subprocesses because d2k8s's legacy build loop continues after failures.
+    # Generate first so placement and capacity are checked before image builds.
     run([sys.executable, REPO / "d2k8s/d2k8s.py", "--registry", args.registry,
          "--skip-build", "--daemon-services", daemon, *no_local, compose_path, manifests], env=build_env)
     prepare_manifests(manifests, suffix, args)
@@ -349,6 +345,12 @@ def main():
         if args.no_pin_requests:
             command.append("--no-requests")
         run(command)
+    if not args.skip_build or args.apply or args.build_collector:
+        deployment_checks.preflight(manifests)
+    if args.build_collector:
+        collector_env = dict(os.environ, GOTOOLCHAIN=args.collector_toolchain)
+        run([args.collector_src.resolve() / "build-and-push.sh", args.registry],
+            cwd=args.collector_src, env=collector_env)
     if not args.skip_build:
         build_images(compose, docker, manifests)
     (output / "hotel-build.json").write_text(json.dumps({
