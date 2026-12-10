@@ -105,6 +105,28 @@ To run the benchmark applications on a Kubernetes cluster, first prepare the clu
 [Setting up a cluster](docs/manual/cluster_setup.md), then build and deploy with
 [Deploying the benchmark applications](docs/manual/deploying.md).
 
+## Measuring performance: pitfalls and defaults
+
+Each item below distorted latency curves on the CloudLab c220g5 cluster in December 2026. The
+deployment scripts now guard against the first two by default. The others are protocol rules.
+
+| Problem | Symptom | What we do now |
+|---|---|---|
+| **Linux NUMA balancing moves Redis between sockets.** CPU quotas don't pin processes, so the kernel migrates Redis's thread and then its memory (`numa_misplaced` page moves, GiBs per run). | p99 of 400–900 ms at 2,000 req/s, varying between fresh runs | Generated Redis containers start restricted to one NUMA node (`BLUEPRINT_REDIS_NUMA_NODE=auto`; `off` to compare). See [Redis NUMA placement](docs/manual/deploying.md#redis-numa-placement). |
+| **Database data on spinning disks.** The CloudLab setup puts Docker and Kubernetes data on whichever disk is free, which is the HDD on 9 of 10 nodes. | A MongoDB insert took 9.7 s, giving 600 HTTP errors and a 9 s p99 | `build_deploy_dsb.sh` and `build_deploy_hotel.sh` default to `--storage ssd`. It puts MongoDB, Redis and Elasticsearch data on verified non-rotational disks, checks again inside each pod and refuses an HDD. See [Setting up a cluster](docs/manual/cluster_setup.md). |
+| **wrk2's fixed-interval schedule clumps requests.** Each connection fires on a rigid timetable from start offsets about 1 ms apart, so requests leave in clumps of about 20. How the clumps line up depends on the rate. | Non-monotonic curves: median 16 ms at 500 req/s, 23 ms at 2,000, 18 ms at 2,400. The application's real latency is 6 ms. | Use Poisson arrivals: `wrk -D exp`, or `generator={'dist': 'exp'}` in `run_wrk`. See [fixed vs. Poisson](docs/experiments/2026-12-10-socialnet-ssd-ramp.md). |
+| **State builds up across a ramp.** Social Network is write-heavy, so later points measure a bigger database. | Latency drifts with ramp order | Redeploy, seed and prefill before every load point. Record before/after state. |
+| **Diagnostics share the database disk.** Packet captures on the data disk competed with MongoDB. | Stalls that disappear when captures move | Keep captures and samplers on tmpfs (`/run`). |
+| **Redis snapshots.** Periodic `BGSAVE` forks under load. | Occasional disturbances | Turn snapshots off for measured runs and record the setting. |
+| **Misreading tail spikes as packet loss.** TCP loss probes and retransmissions turned out to be duplicates, with no retransmission timeouts and no NIC drops. Two-sided captures put 99.96% of slow-request time inside the application. | Hours spent on network tuning | Check application placement (NUMA, disks) before the network. The packet decoder now handles wrk2's pipelining (several requests outstanding per connection). |
+
+Two notes on terminology and capacity:
+
+* **Placement terms:** "CPU pinning" in the setup scripts fixes the clock frequency at 2.2 GHz,
+  and "node pinning" picks a Kubernetes node. Neither sets CPU affinity.
+* **Capacity:** with all of the above, the no-tracing Social Network saturates between 3,400 and
+  3,600 req/s. The limit is the home-timeline Redis main thread, which reaches one full core.
+
 ## Tests
 
 ```sh
