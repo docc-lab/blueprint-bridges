@@ -14,7 +14,11 @@ requires Go 1.24.0 or higher.
 Use `utils/install_blueprint_deps.sh` to install the toolchain. It reuses an
 installed supported Go release; set `GO_VERSION=1.25.2` (for example) to request a
 specific release. Code-generation tools are pinned in `utils/go_tool_versions.sh`
-so installing them does not silently raise the required Go version.
+so installing them does not silently raise the required Go version. The installer
+compiles those tools with Go 1.23.6 (downloaded automatically if absent), matching
+the compatibility checker. This also lets the pinned goimports build when the
+machine uses Go 1.27, which removed a debug setting used by that tool version.
+The tool-build compiler does not change the Go version used for applications.
 
 Run `utils/check_go_compat.sh` from the repository root to check Go 1.23.6,
 1.24.0, 1.25.2, 1.26.0 and 1.27.5, or pass explicit toolchain names. It builds
@@ -39,3 +43,11 @@ We **highly recommend** also installing the following in order to run the Bluepr
  * [Kubernetes conversion](../../d2k8s)
 
 The above dependencies are sufficient for compiling most of the Blueprint example applications.  However, in addition to the above, some plugins might have further dependencies that you will need to install before you can use that plugin.  The plugin will document these dependencies.
+
+Docker image builds require BuildKit (enabled by default on current Docker
+Engine); generated Dockerfiles share Go module and compiler caches across services.
+Benchmark deployment tools require Python 3.10+ and the packages in
+[`utils/requirements.txt`](../../utils/requirements.txt), installed by
+`utils/setup_environment.sh`. See [cluster setup](cluster_setup.md) for the custom
+collector checkout/image, Kubernetes, Docker, and storage prerequisites. Compiler
+tools alone do not provide those runtime prerequisites.

@@ -39,7 +39,7 @@ docker info > /dev/null && echo ok # Docker works on the head node
    choose the parent directory with that in mind:
 
    ```sh
-   git clone <this repository> ~/blueprint-bridges
+   git clone https://github.com/docc-lab/blueprint-bridges.git ~/blueprint-bridges
    cd ~/blueprint-bridges
    ```
 
@@ -67,10 +67,10 @@ The script is idempotent: running it again skips what is already done and re-app
 | 1 | Installs `git`, `curl`, `ca-certificates`, `python3-venv` and `python3-pip`. |
 | 2 | Clones the bridges' collector ([docc-lab/opentelemetry-collector-contrib](https://github.com/docc-lab/opentelemetry-collector-contrib), branch `retctx-reject-impl`) and [DeathStarBench](https://github.com/delimitrou/DeathStarBench) with its submodules, next to this repository. An existing clone is left as it is. |
 | 3 | Builds DeathStarBench's load generator, wrk2, with the bursty-rate patch (`utils/wrk2/pareto.patch`), and installs it as `/usr/local/bin/wrk`. |
-| 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): a supported Go installation (reused when present, otherwise installed in `/usr/local/go`), `protoc`, pinned `protoc-gen-go`, `protoc-gen-go-grpc` and `goimports`, and the latest kompose. |
-| 5 | Creates `.venv` in this repository with PyYAML and aiohttp. |
+| 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): a supported Go installation (reused when present, otherwise installed in `/usr/local/go`), `protoc`, pinned `protoc-gen-go`, `protoc-gen-go-grpc` and `goimports`, and the latest kompose. Pinned code-generation tools are built with Go 1.23.6, downloaded automatically when needed. |
+| 5 | Creates `.venv` using `utils/requirements.txt`: PyYAML, aiohttp, psutil, NumPy, matplotlib, and Pillow; checks dependency consistency. |
 | 6 | Adds you to the `docker` group. |
-| 7 | Deploys the image registry: namespace `registry`, a 20 GiB volume, and the service on NodePort 30000 ([`utils/registry-*.yaml`](../../utils)). |
+| 7 | Deploys the image registry and waits for readiness (fails after 180 seconds): namespace `registry`, a 20 GiB volume, and the service on NodePort 30000 ([`utils/registry-*.yaml`](../../utils)). |
 | 8 | Pins the CPU frequency of every node to 2.2 GHz (see [CPU frequency](#cpu-frequency)). |
 
 Stages 7 and 8 need `kubectl`; if the cluster cannot be reached, they are skipped with a message
@@ -122,7 +122,18 @@ cd ../opentelemetry-collector-contrib
 ./build-and-push.sh 10.10.1.1:30000
 ```
 
-The deploy scripts can do the same with `--build-collector`.
+The deploy scripts can do the same with `--build-collector`; the setup script's
+printed first-deployment command includes it. Omitting it is appropriate only
+once the collector image is available. Image builds use Docker BuildKit cache
+mounts to share downloaded Go modules and compiler caches between services.
+Docker Engine with BuildKit enabled (the default on current Docker) is required.
+
+For an existing installation, update Python dependencies with:
+
+```sh
+.venv/bin/python -m pip install -r utils/requirements.txt
+.venv/bin/python -m pip check
+```
 
 ## CPU frequency
 

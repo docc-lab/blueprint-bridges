@@ -43,14 +43,14 @@ utils/build_deploy_hotel.sh --help
 
 # Generate, build/push images, deploy, and wait for readiness.
 utils/build_deploy_hotel.sh -s docker_cgpb_es -n cgpb_es_run1 \
-  --cpd 2 --gc natural --collector passthrough \
+  --build-collector --cpd 2 --gc natural --collector passthrough \
   --frontend-deploy --nodeport --apply
 ```
 
 The script sources `~/.profile` and activates the repository's `.venv`. It
 generates the application, runs `goimports`, configures the collector and service
 environments, converts Compose with `d2k8s`, builds/pushes images, and optionally
-applies the result. Build failures and readiness timeouts fail the command.
+applies the result. Placement and CPU/memory capacity are checked before image builds. Build failures and readiness timeouts fail the command.
 
 Output defaults to `examples/dsb_hotel/build_<name>/`; `--output` overrides it.
 The output directory must not already exist. `-n` selects only the directory;
@@ -76,7 +76,7 @@ Useful options:
   `10.10.1.1:30000` and `latest`. `--skip-build` generates manifests without
   building/pushing; applying them requires images with that tag to exist.
 - `--build-collector`: build/push the sibling `opentelemetry-collector-contrib`
-  first, using `go1.24.13` for its older dependencies. Override with
+  first, using Go toolchain auto-selection (the collector bootstrap minimum is Go 1.24.4). Override with
   `--collector-src`, `--collector-toolchain`, or `--collector-image`.
 - `--collector default`: priority admission for bridge/control variants, memory
   limiting plus batching for vanilla. `--soft`, `--hard`, and `--cp-safety`
@@ -133,6 +133,14 @@ The default remains TTL; all modes preserve original forward checkpoints.
 See [the probability policy guide](../../docs/dev/reverse_checkpoint_probability.md).
 
 ## Access and verify
+
+Verify the built application and trace delivery automatically (from the repository root):
+
+```bash
+source .venv/bin/activate
+python utils/smoke_deployment.py --app hotel --build-dir examples/dsb_hotel/build_cgpb_es_run1
+```
+
 
 For `docker_cgpb_es` without an extra suffix:
 

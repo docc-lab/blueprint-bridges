@@ -16,7 +16,7 @@ what you need to use them.
 ## Before you start
 
 * The cluster is set up as described in [Setting up a cluster](cluster_setup.md), and the
-  collector image has been built and pushed once (see
+  collector image has been built and pushed once, or the first command includes `--build-collector` (see
   [Building the collector image](cluster_setup.md#building-the-collector-image)).
 * Run the scripts from the repository root, in a shell where the Python environment is active:
 
@@ -32,7 +32,7 @@ what you need to use them.
 Build the Social Network with the path bridge (P-Bridge), deploy it, and load the social graph:
 
 ```sh
-utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd 2 --apply --seed
+utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd 2 --build-collector --apply --seed
 ```
 
 When it finishes, it prints the NodePort of the `wrk2api` frontend:
@@ -89,7 +89,7 @@ utils/build_deploy_dsb.sh -s docker_sb_es -n sb --cpd 2
 ```
 
 **Deploy.** `--apply` first removes whichever Social Network variant is running, so only one
-occupies the cluster, then applies the build and waits until every pod is running. `--seed` then
+occupies the cluster, then applies the build and waits for successful workload rollouts with startup/readiness probes. A failure aborts seeding; `--wait-timeout SECONDS` sets the total deadline (default 600). `--seed` then
 exposes `wrk2api` as a NodePort and loads the social graph; zero-work variants have no databases, so
 use `--noseed` with them, which only exposes the NodePort.
 
@@ -137,8 +137,14 @@ Each build pins its services to nodes. The placement is read from
 | One per node | `--one-per-node` | Every service on its own node, chosen from the schedulable nodes. Needs at least 14. |
 
 The hot-node and anti-affinity layouts name the nodes `node-1` to `node-9`, as on CloudLab, and
-reserve up to 25 CPUs for one service. On other clusters, either use `--no-pin-requests`, which keeps
-the placement but reserves no CPUs, or write the placement file yourself:
+reserve up to 25 CPUs for one service. On other clusters, provide `--node-pinning FILE` using your nodes' `kubernetes.io/hostname` labels,
+or edit the automatically generated placement file below. `--no-pin-requests`
+removes its CPU/memory requests and limits **but keeps the node selectors**; it
+cannot fix missing node names. Before any images are built, preflight checks
+Ready/schedulable nodes, selectors, taints, and planned CPU/memory requests against
+allocatable capacity. It includes the collector DaemonSet's requests. Existing
+workloads, quotas, and affinity can still affect scheduling; readiness checks
+remain authoritative. For example:
 
 ```yaml
 # examples/dsb_sn/node-pinning-<name>.yaml: node name -> the deployments placed on it
@@ -148,22 +154,22 @@ node-1:
   - hometimeline-service-pb-es-ctr: {}
 ```
 
-An existing file is never overwritten, so hand edits are kept. With `--anti-affinity` and
-`--one-per-node`, also pass `--wrk2api-deploy`, which runs the frontend as a single Deployment that
+An existing file is never overwritten, so hand edits are kept. The `--anti-affinity` and
+`--one-per-node` options imply `--wrk2api-deploy`, which runs the frontend as a single Deployment that
 can be placed, instead of one pod per node.
 
 ### How the build works
 
 | Step | Action |
 |---|---|
-| 0 | With `--build-collector`: builds and pushes the collector image. |
+| 0 | Validate command-line options; reserve one image tag for generation and build. |
 | 1 | Compiles the wiring spec into `examples/dsb_sn/build_<name>/`, with `OT_BRIDGE` set from the spec. |
 | 2 | Removes unused imports from the generated code (`goimports`). |
 | 3 | Sets up the collector's configuration: the priority processor or passthrough, and the checkpoint distance. |
-| 4 | Converts the Compose deployment to Kubernetes manifests with [`d2k8s`](../../d2k8s), building and pushing the images. The collector runs as a DaemonSet on every node. |
+| 4 | Converts the Compose deployment to Kubernetes manifests with [`d2k8s`](../../d2k8s), without building images yet. The collector runs as a DaemonSet on every node. |
 | 5 | Adds the performance settings Kubernetes conversion does not produce: Elasticsearch bulk-indexing settings for Jaeger, memory and CPU for the collector, and the GC mode ([`utils/inject_perf_env.py`](../../utils/inject_perf_env.py)). |
-| 6 | Applies the placement ([`utils/pin_nodes.py`](../../utils/pin_nodes.py)). |
-| 7 | With `--apply`: removes the running variant, applies the manifests and waits for the pods. |
+| 6 | Applies placement and readiness probes, checks cluster capacity, then builds/pushes the collector (if requested) and application images. Any image operation failure aborts. |
+| 7 | With `--apply`: removes the running variant, applies the manifests and waits for rollout readiness. |
 | 8 | With `--seed` or `--noseed`: exposes `wrk2api` as a NodePort; with `--seed`, loads the social graph ([`init_social_graph.py`](../../examples/dsb_sn/scripts/init_social_graph.py), Facebook's Reed98 network: 962 users, 37,624 follows). |
 
 ## Hotel Reservation
@@ -171,7 +177,7 @@ can be placed, instead of one pod per node.
 ### Quick start
 
 ```sh
-utils/build_deploy_hotel.sh -s docker_cgpb_es --cpd 3 --apply --nodeport
+utils/build_deploy_hotel.sh -s docker_cgpb_es --cpd 3 --build-collector --apply --nodeport
 ```
 
 The build goes to `examples/dsb_hotel/build_<name>/` (the name defaults to the spec without
@@ -237,3 +243,19 @@ Both scripts take their locations from the environment, so they work wherever th
 | Collector pods in `CrashLoopBackOff` | The collector image does not match its configuration. Rebuild it with `--build-collector`. |
 | Seeding fails or the application returns errors right after it | The Python environment was not active, so the seeder lacked aiohttp. Activate it and rerun with `--seed`. |
 | Load-test results vary from run to run | Check that the CPU frequency is pinned: `utils/pin-cpu-22ghz.sh check --all`. |
+
+## Verify HTTP and trace delivery
+
+After a deployment succeeds, run one of these from the repository root:
+
+```sh
+python utils/smoke_deployment.py --app social-network --build-dir examples/dsb_sn/build_pb
+python utils/smoke_deployment.py --app hotel --build-dir examples/dsb_hotel/build_cgpb_es
+```
+
+The Social Network check creates a dedicated test user and composes a post. Hotel
+logs in with its seeded user and searches for hotels. Each check requires a
+successful response and a **new trace spanning at least two services** in Jaeger;
+it will not pass on old traces from a previous request. Localhost port forwards
+are removed on exit. The result is saved as `smoke-result.json` in the build
+folder. `--timeout SECONDS` controls the trace wait (default 120).

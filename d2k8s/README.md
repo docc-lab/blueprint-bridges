@@ -1,59 +1,49 @@
 # d2k8s
 
-A tool for converting Docker Compose applications to Kubernetes manifests, with additional enhancements for handling Dockerfile configurations.
-
-## Features
-
-- Converts Docker Compose files to Kubernetes manifests using Kompose
-- Handles Dockerfile configurations through build directives
-- Converts underscores to dashes in Kubernetes resource names
-- Preserves build context and arguments
-- Supports output to individual YAML files in a specified directory
-
-## Requirements
-
-- Python 3.6+
-- Kompose installed and available in PATH
-- PyYAML package
-
-## Installation
-
-1. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-2. Make the script executable:
-```bash
-chmod +x d2k8s.py
-```
+Convert a Docker Compose application into Kubernetes manifests, with optional
+image building and publishing. Requires Python 3.10+, PyYAML, Kompose, and Docker
+with BuildKit for image builds. Run the repository's `utils/setup_environment.sh`
+and activate `.venv`, or install `d2k8s/requirements.txt` in your own environment.
 
 ## Usage
 
-Basic usage (outputs to stdout):
+From the repository root, generate manifests without building/pushing images:
+
 ```bash
-./d2k8s.py <docker-compose-file>
+python d2k8s/d2k8s.py path/to/docker-compose.yml path/to/k8s \
+  --registry 10.10.1.1:30000 --skip-build
 ```
 
-Output to a directory (creates individual YAML files):
+Both positional arguments and `--registry` are required. Output is written to
+the directory; stdout contains progress messages, not a YAML stream.
+
+**Omitting `--skip-build` builds and pushes images**, including pulling and
+mirroring external images into the registry:
+
 ```bash
-./d2k8s.py <docker-compose-file> <output-directory>
+IMAGE_TAG=my-build python d2k8s/d2k8s.py path/to/docker-compose.yml path/to/k8s \
+  --registry 10.10.1.1:30000
 ```
 
-The tool will:
-1. Use Kompose to convert the Docker Compose file to Kubernetes manifests
-2. Process any build directives to include Dockerfile configurations
-3. Convert underscores to dashes in resource names
-4. Output the final Kubernetes manifests either to stdout or to individual files in the specified directory
+Build or push the same images later, preserving the existing manifests:
 
-## Examples
-
-Output to stdout:
 ```bash
-./d2k8s.py docker-compose.yml > k8s-manifests.yaml
+IMAGE_TAG=my-build python d2k8s/d2k8s.py path/to/docker-compose.yml path/to/k8s \
+  --registry 10.10.1.1:30000 --build-only
 ```
 
-Output to a directory:
-```bash
-./d2k8s.py docker-compose.yml k8s/
-``` 
+Use the **same `IMAGE_TAG`** for separate generation and build invocations. Its
+default is a timestamp; prebuilt upstream images preserve their tag (`latest`
+when omitted). A failed build, pull, tag, or push aborts with a nonzero exit code.
+
+Other options (`--help` lists all):
+
+- `--services a,b`: build only those Compose services; underscores and hyphens
+  are accepted. Unknown service names fail.
+- `--daemon-services a,b`: convert those Deployments to DaemonSets.
+- `--no-local-policy a,b`: omit `internalTrafficPolicy: Local` for selected
+  DaemonSet Services.
+
+The tool does not apply Kubernetes resources. For benchmarks, use the
+[one-shot deployment scripts](../docs/manual/deploying.md), which also configure
+collectors, placement, resources, readiness probes, and cluster preflight.
