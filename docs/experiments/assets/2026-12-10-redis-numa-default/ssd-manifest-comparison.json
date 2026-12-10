@@ -1,0 +1,227 @@
+[
+  {
+    "file": "composepost-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "90aa8b53fe72f6387c027d8e9372936f5a1bd5806bde3e71da27356c9cc96a94",
+    "changed": false
+  },
+  {
+    "file": "composepost-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "28b16a182a0a5cd0e72c70e987abe432c3e055d085a71676716435688ab4edeb",
+    "changed": false
+  },
+  {
+    "file": "hometimeline-cache-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "ca50a9bf7aef609f0e040ccb0a696989f22a16027ca690520f6cc92e0cebca9c",
+    "changed": false
+  },
+  {
+    "file": "hometimeline-cache-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "ae2e6a262166138f0e61ed0788746cb56e67460dba8846475763a280f808fbd1",
+    "changed": false
+  },
+  {
+    "file": "hometimeline-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "7193955f7a57c9ce4c3b4ef529cb1b6cac3f9c2bfe618aebc2c1a96441b5edba",
+    "changed": false
+  },
+  {
+    "file": "hometimeline-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "cac6391abe968cfb108fd15734e8143c51d21f8a085a34325f89f6205af4dc7f",
+    "changed": false
+  },
+  {
+    "file": "media-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "25f81f1424f770c42ab1690fd3af69e33ae8adcf8801cf0bed9ffaf4c029c80e",
+    "changed": false
+  },
+  {
+    "file": "media-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "3e0d028f79c5c01609769a84a6157c2fd10c2259be0613be249532de07c40e6a",
+    "changed": false
+  },
+  {
+    "file": "post-cache-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "c644e0a18298ded016dc858a8c05230cb8e5e51267f961b9a63315a42d2dee95",
+    "changed": false
+  },
+  {
+    "file": "post-cache-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "2b983a432b4fca6d764d3e57dee8e8ac214b7fe2510092828ce56fe9a3412a43",
+    "changed": false
+  },
+  {
+    "file": "post-db-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "7165b389786fe56bd820f4969fb83da866cba267e2217d21fd9e93f88184bc0a",
+    "changed": true,
+    "changes": "MongoDB data/config mounts only"
+  },
+  {
+    "file": "post-db-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "72f4134162abdf993fc166564c87085850bde94b321136841ae6151948a7e86b",
+    "changed": false
+  },
+  {
+    "file": "post-storage-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "7b567a2b90f388e3933aa8fb967e9f8a4698f6e978a7d14b4cca4c3b5d967cc6",
+    "changed": false
+  },
+  {
+    "file": "post-storage-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "565d531eb9ce29dee12e106b796631a8868098e200ce9c4d5f33b8f8022e03ba",
+    "changed": false
+  },
+  {
+    "file": "social-cache-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "72d6ed6459e7f44d4e88a42fce77763f0f2011d1cb12086734316f3428d2d324",
+    "changed": false
+  },
+  {
+    "file": "social-cache-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "f1f07ed7ccd367ab62b5b41dbe8c73b67b35c54cb840655b0b990fd88a10f266",
+    "changed": false
+  },
+  {
+    "file": "social-db-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "101a61432d432707bb6fb86496af0e212c2085ea10b980a12116fba98d8ba5ad",
+    "changed": true,
+    "changes": "MongoDB data/config mounts only"
+  },
+  {
+    "file": "social-db-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "bf03da610c2f60b1c96fe7a32ffa0dc465a26fcdc43148ac1d282c28c223cdf5",
+    "changed": false
+  },
+  {
+    "file": "socialgraph-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "37b61e98c987f3304d1970b59bf702fc75291bb15787adcba04de791130edb47",
+    "changed": false
+  },
+  {
+    "file": "socialgraph-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "13d5421442aef0198a8a28195bac2acbd07b03c1e5c133c5dc35ffac200e4b1b",
+    "changed": false
+  },
+  {
+    "file": "text-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "bf8d5e1d13671df957457a5d823eacade0303607c93cc73678c3b468fc10d69b",
+    "changed": false
+  },
+  {
+    "file": "text-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "746509bedfa8015be7b9f01be759b27c98b7a9909dbc4fea26a14fa18090a42e",
+    "changed": false
+  },
+  {
+    "file": "uniqueid-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "2430edefd2c7c6c753f853d223674d65814b485fd13ecd506cd602cfdd67ac4e",
+    "changed": false
+  },
+  {
+    "file": "uniqueid-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "60b64968d7d6480397eecc55a9719ccbe5040d950b6a5418ca8d34976edb9bf2",
+    "changed": false
+  },
+  {
+    "file": "urlshorten-db-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "79a2153147bb03a2ce581299bfa36608640c6cdfba66dcf48570fea7f1170199",
+    "changed": true,
+    "changes": "MongoDB data/config mounts only"
+  },
+  {
+    "file": "urlshorten-db-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "2eafc28e5a901786083e4e04e3b355495971596b14ce2d215d74056d604d11fd",
+    "changed": false
+  },
+  {
+    "file": "urlshorten-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "4b47ce4f110ad6380a6ca954ee068dc8759f0160050828ae33b3ca39f01a704d",
+    "changed": false
+  },
+  {
+    "file": "urlshorten-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "98bf9a552e21839a9584a70f35122bd5a2bb3250f50f10b3e5dfec07a9d75785",
+    "changed": false
+  },
+  {
+    "file": "user-cache-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "f030edbab7e34c7b4e9cbb2faebc0bb55c7478f0401238b869b68076ff3da59a",
+    "changed": false
+  },
+  {
+    "file": "user-cache-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "01aa3a7f5b5a900094f1189e43ab1510d9c1b735b0c3968f879f1f4c2066f6ba",
+    "changed": false
+  },
+  {
+    "file": "user-db-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "4d8b318244f90ca07c470c65e582574cf7d26d5fe93aa81588f762df5ae6f79f",
+    "changed": true,
+    "changes": "MongoDB data/config mounts only"
+  },
+  {
+    "file": "user-db-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "e879d72bef5c217a5cd28eb279a4069b86deed65e35fe9b16436b9f7e81a22da",
+    "changed": false
+  },
+  {
+    "file": "user-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "828e19ae643261352b35cdcf32790709912f4581fc5e76f977ed9ec984cc1602",
+    "changed": false
+  },
+  {
+    "file": "user-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "48f76751db2b6a5154e9ca4dc95f2bf9449556ec362541a3584e54e877437083",
+    "changed": false
+  },
+  {
+    "file": "usermention-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "ccecad5ea93388bf02e14e274a767ba95c59c28570a56df0f7edba5107e686a6",
+    "changed": false
+  },
+  {
+    "file": "usermention-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "a170a2e064d7fd7e968feda0b0373187946ca38eaefcd76aebba9951aeb0c904",
+    "changed": false
+  },
+  {
+    "file": "usertimeline-cache-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "137abcd2dad8a124d603c5d3bae2bc58147d349f0c3e1d16fa6a9d42796ca26e",
+    "changed": false
+  },
+  {
+    "file": "usertimeline-cache-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "756fdd47d4e5b3a29d80fb9a8a7953e1036612fe36fd894f36cbc3e8b44879bb",
+    "changed": false
+  },
+  {
+    "file": "usertimeline-db-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "46a91f523bae2ed0dbf4c6305c6cf22bf395a047c09ef75f6775c42854134b08",
+    "changed": true,
+    "changes": "MongoDB data/config mounts only"
+  },
+  {
+    "file": "usertimeline-db-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "0b0e59017f0842675421d452c22aab06838c529962c1f25c7f0cf5a7e1f2cc80",
+    "changed": false
+  },
+  {
+    "file": "usertimeline-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "ac2e741bc706065c0183079662aa00eb311d51c3ed5ba65acc0b47bce6a0c7ae",
+    "changed": false
+  },
+  {
+    "file": "usertimeline-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "6d7910753c9740a9207e193204aa2a8be7abb60b758281ca4b6dc2782756af53",
+    "changed": false
+  },
+  {
+    "file": "wrk2api-service-nt-es-bddiag1210-ctr-deployment.yaml",
+    "sha256": "51d21a0fb6c1889869a1a4a642f967c8190d346fdcc19a174e7e653f43483a25",
+    "changed": false
+  },
+  {
+    "file": "wrk2api-service-nt-es-bddiag1210-ctr-service.yaml",
+    "sha256": "b75c516913212c4d936c5a50d2be8feb57a77ffd3f7944556d6f3a7149a231db",
+    "changed": false
+  }
+]

@@ -1,0 +1,40 @@
+[
+  {
+    "case": "auto",
+    "cpus": "8",
+    "uid": "999\t999\t999\t999",
+    "server_cpulist": "8",
+    "startup_log": [
+      "Blueprint Redis NUMA placement: node=0 cpus=8 (allowed=8,18 memory_nodes=0-1)"
+    ]
+  },
+  {
+    "case": "memory",
+    "cpus": "18",
+    "uid": "999\t999\t999\t999",
+    "server_cpulist": "18",
+    "startup_log": [
+      "Blueprint Redis NUMA placement: node=1 cpus=18 (allowed=8,18 memory_nodes=1)"
+    ]
+  },
+  {
+    "case": "node1",
+    "cpus": "18",
+    "uid": "999\t999\t999\t999",
+    "server_cpulist": "18",
+    "startup_log": [
+      "Blueprint Redis NUMA placement: node=1 cpus=18 (allowed=8,18 memory_nodes=0-1)"
+    ]
+  },
+  {
+    "case": "off",
+    "cpus": "8,18",
+    "uid": "999\t999\t999\t999",
+    "server_cpulist": "",
+    "startup_log": []
+  },
+  {
+    "case": "unavailable",
+    "failed_as_expected": true
+  }
+]

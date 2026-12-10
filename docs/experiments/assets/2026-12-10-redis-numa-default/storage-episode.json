@@ -1,0 +1,7 @@
+{
+  "slow_queries": 1877,
+  "max_slow_query_ms": 9787,
+  "mongo_max_roundtrip_ms": 9791.189908981323,
+  "mongo_operations_over_100ms": 1878,
+  "interpretation": "Correlated MongoDB and HDD stall. Packet captures shared the HDD; precise trigger unresolved."
+}

@@ -1,0 +1,9 @@
+{
+  "baseline": "/storage/tomislav/spikediag-20261210T1348Z",
+  "changes": [
+    "namespace",
+    "generated annotations",
+    "Redis startup command and BLUEPRINT_REDIS_NUMA_NODE=auto"
+  ],
+  "other_manifest_differences": []
+}

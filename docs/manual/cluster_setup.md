@@ -112,6 +112,37 @@ curl -s http://10.10.1.1:30000/v2/_catalog          # the registry answers with 
 utils/pin-cpu-22ghz.sh check --all                  # every node at the target frequency
 ```
 
+### Check database storage before performance experiments
+
+Check the physical backing device on every worker that hosts a database. Having
+an SSD in the machine does not mean the container runtime uses it. The CloudLab
+profile's `/local/repository/setup-disk-space.sh` can allocate unused disks without
+checking their media type, then bind `/storage/docker` and `/storage/kubelet` into
+the runtime paths. On the December 2026 c220g5 cluster this put Docker on HDDs on
+nine nodes and on an SSD on one node. Device names alone do not identify the media.
+
+Run these read-only commands on each worker:
+
+```sh
+lsblk -o NAME,SIZE,ROTA,MODEL,MOUNTPOINT
+sudo lvs -o lv_name,lv_size,devices       # when the runtime uses LVM
+findmnt -T /var/lib/docker              # use the actual runtime data path
+findmnt -T /var/lib/kubelet
+```
+
+`ROTA=1` identifies a rotational device; `ROTA=0` identifies non-rotational
+storage. Follow logical volumes and bind mounts to their physical devices, and
+inspect the database container's mounts to identify the backing store for its
+data directory. The registry's NFS volume is a separate storage choice.
+
+For comparable performance results, record and keep database media consistent
+across workers and trials. Keep diagnostic packet writes off the database's
+physical disk: use a separate device or a RAM capture directory with sufficient
+capacity, then copy captures after the measurement. `setup_environment.sh` does
+not relocate existing runtime or database data. See the
+[December storage-stall investigation](../experiments/2026-12-10-redis-numa-default.md)
+for the observed consequences and limitations of the measurements.
+
 ## Building the collector image
 
 Every deployment uses the collector image `otelcontribcol` from the registry. Build and push it once

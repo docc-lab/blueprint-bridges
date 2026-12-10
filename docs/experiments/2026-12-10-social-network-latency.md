@@ -164,6 +164,11 @@ startup smoke test, not another full performance campaign. Preserve any existing
 Redis startup options when adding it to deployment arguments. Select the CPU from
 the actual node's topology and allowed CPU set; CPU 8 is specific to this cluster.
 
+The subsequent [default-placement implementation and validation](2026-12-10-redis-numa-default.md)
+applies affinity before Redis itself starts, covering loading of an existing
+database as well as application seeding. Redis's native option alone is applied
+after that database-loading step.
+
 For this machine, NUMA node 0 contains CPUs `0-9,20-29` and node 1 contains
 `10-19,30-39`. Affinity alone does not exclude other processes from those cores.
 Before comparing tracing configurations, record placement and memory locality,

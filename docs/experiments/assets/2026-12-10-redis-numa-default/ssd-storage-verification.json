@@ -1,0 +1,52 @@
+[
+  {
+    "pod": "post-db-nt-es-bddiag1210-ctr-84956655bc-4dx6h",
+    "node": 5,
+    "data_path": "/var/tmp/blueprint-numa-ssd-r1/post-db/data",
+    "source": "/dev/sda3",
+    "rotation": [
+      "0",
+      "0"
+    ]
+  },
+  {
+    "pod": "social-db-nt-es-bddiag1210-ctr-6569cb7584-xj27z",
+    "node": 4,
+    "data_path": "/var/tmp/blueprint-numa-ssd-r1/social-db/data",
+    "source": "/dev/sda3",
+    "rotation": [
+      "0",
+      "0"
+    ]
+  },
+  {
+    "pod": "urlshorten-db-nt-es-bddiag1210-ctr-5484466f88-xrds4",
+    "node": 2,
+    "data_path": "/var/tmp/blueprint-numa-ssd-r1/urlshorten-db/data",
+    "source": "/dev/sda3",
+    "rotation": [
+      "0",
+      "0"
+    ]
+  },
+  {
+    "pod": "user-db-nt-es-bddiag1210-ctr-684bb9dc5c-8cp8k",
+    "node": 8,
+    "data_path": "/storage/blueprint-numa-ssd-r1/user-db/data",
+    "source": "/dev/mapper/emulab-k8s",
+    "rotation": [
+      "0",
+      "0"
+    ]
+  },
+  {
+    "pod": "usertimeline-db-nt-es-bddiag1210-ctr-5cc46bd5f4-9pzss",
+    "node": 3,
+    "data_path": "/var/tmp/blueprint-numa-ssd-r1/usertimeline-db/data",
+    "source": "/dev/sda3",
+    "rotation": [
+      "0",
+      "0"
+    ]
+  }
+]

@@ -164,8 +164,8 @@ Generated Redis containers now start with CPU affinity restricted to one NUMA no
 The default, `BLUEPRINT_REDIS_NUMA_NODE=auto`, selects the first node with CPUs and
 memory available to the container, intersecting its CPU list with the container's
 allowed CPUs. It applies affinity **before Redis initializes or loads data**;
-helper threads inherit it, and the policy survives pod restarts. Redis's normal
-entrypoint still sets permissions and drops privileges. The startup log records
+Redis's user-space helper threads inherit it, and the policy survives pod
+restarts. Redis's normal entrypoint still sets permissions and drops privileges. The startup log records
 the selected NUMA node and CPU list.
 
 This addresses the cross-socket migrations observed in the
@@ -175,6 +175,8 @@ cores or impose a hard memory-binding policy: memory normally follows first touc
 and the kernel may fall back under memory pressure. Existing CPU quotas still
 apply. Only Redis receives this policy; application services, MongoDB and memcached
 retain their existing placement.
+Kernel-managed workers such as `iou-sqp` can retain a wider CPU mask; this policy
+does not override their kernel-managed affinity.
 
 Choose a specific NUMA node, or disable the policy for a comparison, when generating
 the deployment:
@@ -289,7 +291,7 @@ Both scripts take their locations from the environment, so they work wherever th
 | A service exits at startup with `tracing invariant broken: the span processor (BRIDGE_KIND) is the bridge the instrumentation was built for` | The service was generated for one bridge and runs another. The scripts set both; when building by hand, keep `OT_BRIDGE` and `BLUEPRINT_BRIDGE_KIND` equal. |
 | Collector pods in `CrashLoopBackOff` | The collector image does not match its configuration. Rebuild it with `--build-collector`. |
 | Seeding fails or the application returns errors right after it | The Python environment was not active, so the seeder lacked aiohttp. Activate it and rerun with `--seed`. |
-| Load-test results vary from run to run | Check that the CPU frequency is pinned: `utils/pin-cpu-22ghz.sh check --all`. |
+| Load-test results vary from run to run | Check CPU frequency with `utils/pin-cpu-22ghz.sh check --all` and Redis's [startup NUMA policy](#redis-numa-placement). Regenerate old manifests to adopt the Redis default. Also [check database storage and capture placement](cluster_setup.md#check-database-storage-before-performance-experiments). |
 
 ## Verify HTTP and trace delivery
 

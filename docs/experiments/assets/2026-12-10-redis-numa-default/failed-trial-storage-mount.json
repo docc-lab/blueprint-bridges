@@ -1,0 +1,12 @@
+{
+  "observed_at_utc": "2026-12-10T16:20:00Z",
+  "node": "node-2",
+  "docker_container": "a957dad0aab4",
+  "pod": "urlshorten-db-nt-es-bddiag1210-ctr-5d6bcf9b9d-5bckc",
+  "container_mount": "/data/db",
+  "host_source": "/var/lib/docker/volumes/c005464cb84d03d43cd95b7e4db8f2d455c92f15f239b5609f0d73d252741d28/_data",
+  "filesystem_source": "/dev/mapper/emulab-k8s[/docker]",
+  "physical_device": "/dev/sdb",
+  "rotation": 1,
+  "evidence": "docker inspect .Mounts; sudo findmnt -T HOST_SOURCE; sudo lvs -o lv_name,lv_size,devices; lsblk. Manually transcribed from tool outputs; observation time rounded."
+}
