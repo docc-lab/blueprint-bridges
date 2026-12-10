@@ -158,6 +158,52 @@ An existing file is never overwritten, so hand edits are kept. The `--anti-affin
 `--one-per-node` options imply `--wrk2api-deploy`, which runs the frontend as a single Deployment that
 can be placed, instead of one pod per node.
 
+### Redis NUMA placement
+
+Generated Redis containers now start with CPU affinity restricted to one NUMA node.
+The default, `BLUEPRINT_REDIS_NUMA_NODE=auto`, selects the first node with CPUs and
+memory available to the container, intersecting its CPU list with the container's
+allowed CPUs. It applies affinity **before Redis initializes or loads data**;
+helper threads inherit it, and the policy survives pod restarts. Redis's normal
+entrypoint still sets permissions and drops privileges. The startup log records
+the selected NUMA node and CPU list.
+
+This addresses the cross-socket migrations observed in the
+[Social Network latency investigation](../experiments/2026-12-10-social-network-latency.md).
+It leaves scheduling free within that NUMA node. It does not reserve exclusive
+cores or impose a hard memory-binding policy: memory normally follows first touch,
+and the kernel may fall back under memory pressure. Existing CPU quotas still
+apply. Only Redis receives this policy; application services, MongoDB and memcached
+retain their existing placement.
+
+Choose a specific NUMA node, or disable the policy for a comparison, when generating
+the deployment:
+
+```sh
+BLUEPRINT_REDIS_NUMA_NODE=1 utils/build_deploy_dsb.sh -s docker_nt_es_bd -n numa1
+BLUEPRINT_REDIS_NUMA_NODE=off utils/build_deploy_dsb.sh -s docker_nt_es_bd -n unrestricted
+```
+
+The variable also applies when invoking Blueprint wiring directly. `off` preserves
+the image's original command. Regenerate existing manifests to adopt a new default;
+this does not retrofit running pods. When the launcher is present, its container
+environment can also select `auto`, `off`, or a node number at runtime.
+
+The default Redis image supplies `sh`, `awk`, `base64`, `taskset` and
+`docker-entrypoint.sh`. A custom `REDIS_IMAGE` must supply those tools and support
+Redis's `server-cpulist` option, or use `BLUEPRINT_REDIS_NUMA_NODE=off`. The launcher
+needs readable `/proc/self/status` and `/sys/devices/system/node`, plus writable
+`/tmp`. An invalid node or missing required tool fails startup instead of silently
+running without affinity. On a single-node NUMA topology, `auto` uses that node's
+allowed CPUs.
+
+To inspect a running Redis pod:
+
+```sh
+kubectl exec <redis-pod> -- sh -c 'grep Cpus_allowed_list /proc/1/status; redis-cli CONFIG GET server-cpulist'
+kubectl logs <redis-pod> | head
+```
+
 ### How the build works
 
 | Step | Action |
@@ -232,6 +278,7 @@ Both scripts take their locations from the environment, so they work wherever th
 | `BLUEPRINT_COLLECTOR_SRC` | `opentelemetry-collector-contrib` next to this repository | Collector checkout: its configuration files and `build-and-push.sh` |
 | `SEED_HOST` | the registry's host | Node address the Social Network seeder sends requests to |
 | `IMAGE_TAG` | a new timestamp | Tag of the application images (Social Network) |
+| `BLUEPRINT_REDIS_NUMA_NODE` | `auto` | Redis startup affinity: one available NUMA node, a specific node number, or `off` |
 
 ## Troubleshooting
 

@@ -140,6 +140,8 @@ ENVIRONMENT
                            (default: opentelemetry-collector-contrib next to this repository)
   SEED_HOST                node address used to reach the wrk2api NodePort (default: the registry host)
   IMAGE_TAG                tag of the application images (default: a new timestamp, v<date>-<time>)
+  BLUEPRINT_REDIS_NUMA_NODE Redis startup NUMA CPU placement: auto (default), off,
+                           or a NUMA node number. Applies before initialization/seeding.
 
 EXAMPLES
   # overhead-experiment fourway builds (passthrough, anti-affinity, no requests):

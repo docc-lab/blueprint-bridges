@@ -91,6 +91,19 @@ func (node *RedisContainer) GetInterface(ctx ir.BuildContext) (service.ServiceIn
 
 // Implements docker.ProvidesContainerInstance
 func (node *RedisContainer) AddContainerInstance(target docker.ContainerWorkspace) error {
+	mode, err := redisNUMANode()
+	if err != nil {
+		return err
+	}
 	node.BindAddr.Port = 6379 // Just use default redis port
-	return target.DeclarePrebuiltInstance(node.InstanceName, redisImage(), node.BindAddr)
+	if err := target.DeclarePrebuiltInstance(node.InstanceName, redisImage(), node.BindAddr); err != nil {
+		return err
+	}
+	if mode == "off" {
+		return nil
+	}
+	if err := target.SetEnvironmentVariable(node.InstanceName, RedisNUMANodeEnv, mode); err != nil {
+		return err
+	}
+	return target.SetContainerCommand(node.InstanceName, redisNUMACommand())
 }

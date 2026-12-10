@@ -155,8 +155,9 @@ where you run it.
 
 Frequency pinning does not bind processes to cores or NUMA nodes. The deployment
 placement files select Kubernetes nodes and CPU quotas; they also do not establish
-CPU affinity. On multi-socket machines, record and control process placement before
-seeding performance experiments. The
+CPU affinity. Generated Redis containers separately apply
+[NUMA CPU affinity at startup](deploying.md#redis-numa-placement) by default.
+On multi-socket machines, record and control placement before seeding performance experiments. The
 [Social Network latency investigation](../experiments/2026-12-10-social-network-latency.md)
 documents Redis migration between sockets and the tested startup-affinity control.
 
