@@ -18,6 +18,8 @@ import time
 import urllib.request
 
 from prepare_dsb_sn_e2e import REPO, write_json
+import benchmark_storage
+import yaml
 from prepare_dsb_sn_nw import BRIDGES, COLLECTOR_PROFILES, COLLECTOR_RESOURCES, DISCOVERY, GATEWAY, app_gomaxprocs, cpu_count
 from dsb_apps import APPS, app_name, app_of, entry_url  # Tomislav-RetCtx: per-application constants
 import dsb_hotel_seed  # Tomislav-RetCtx (2026-10-29): larger hotel dataset seeded before the services start
@@ -405,6 +407,12 @@ def check_initialized(case, directory):
 
 
 def deploy(case, directory):
+    source = Path(case['case']) / 'manifest.yaml'
+    expected = json.loads((source.parent / 'build-complete.json').read_text())['manifest_sha256']
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == expected
+    documents = list(yaml.safe_load_all(source.read_text()))
+    benchmark_storage.prepare_documents(documents)
+    benchmark_storage.preflight_documents(documents, directory / 'storage-preflight.json')
     namespace = case['namespace']
     # Tomislav-RetCtx: one application on the cluster at a time -- evict every other app's
     # campaign resources (e.g. a Social Network stack in dsb-sn) before deploying this one.
@@ -416,13 +424,11 @@ def deploy(case, directory):
         import subprocess
         subprocess.run(['kubectl', 'create', 'namespace', namespace], check=True, capture_output=True)
     teardown(namespace, directory)
-    source = Path(case['case']) / 'manifest.yaml'
-    expected = json.loads((source.parent / 'build-complete.json').read_text())['manifest_sha256']
-    assert hashlib.sha256(source.read_bytes()).hexdigest() == expected
     manifest = directory / 'applied.yaml'
-    manifest.write_bytes(source.read_bytes())
+    manifest.write_text(yaml.safe_dump_all(documents, sort_keys=False))
     kube(namespace, 'apply', '-f', str(manifest), timeout=180)
     verify_deployment(case, directory)
+    benchmark_storage.verify_documents(documents, namespace, directory / 'storage-verification.json')
     check_sdk_discovery(case, directory)
     if case.get('backend_tuning') and case.get('collector_profile') != 'sink':
         tune_elasticsearch(case, directory)

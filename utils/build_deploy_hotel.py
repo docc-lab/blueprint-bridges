@@ -19,6 +19,7 @@ from inject_perf_env import GC_MODES, JAEGER_ENV, OTELCOL_ENV, OTELCOL_RES
 import checkpoint_distance
 import reverse_policy
 import deployment_checks
+import benchmark_storage
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / "examples/dsb_hotel"
@@ -203,6 +204,7 @@ def build_images(compose, directory, manifests):
 
 def apply(directory, args):
     # Namespaced apply only; there is no cross-application teardown.
+    benchmark_storage.preflight(directory, directory.parent / 'storage-preflight.json')
     namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": args.namespace}}
     run(["kubectl", "apply", "-f", "-"], input=json.dumps(namespace), text=True)
     run(["kubectl", "apply", "-f", directory])
@@ -211,6 +213,7 @@ def apply(directory, args):
         if doc["kind"] in ("Deployment", "DaemonSet"):
             run(["kubectl", "-n", args.namespace, "rollout", "status",
                  f'{doc["kind"].lower()}/{doc["metadata"]["name"]}', f"--timeout={args.wait_timeout}"])
+    benchmark_storage.verify(directory, args.namespace, directory.parent / 'storage-verification.json')
 
 
 def parser():
@@ -244,6 +247,8 @@ def parser():
                    default=Path(os.environ.get("BLUEPRINT_COLLECTOR_SRC", REPO.parent / "opentelemetry-collector-contrib")))
     p.add_argument("--collector-toolchain", default="auto", help="Collector Go toolchain (auto uses installed Go or the module minimum)")
     p.add_argument("--skip-build", action="store_true", help="Generate Compose and Kubernetes manifests without building/pushing images")
+    p.add_argument("--storage", choices=('ssd', 'off'), default=os.environ.get('BLUEPRINT_BENCHMARK_STORAGE', 'ssd'),
+                   help="Database/Redis/trace storage: verified SSD by default; off retains image defaults (env: BLUEPRINT_BENCHMARK_STORAGE)")
     p.add_argument("--frontend-deploy", action="store_true", help="Use one frontend Deployment instead of a DaemonSet")
     placement = p.add_mutually_exclusive_group()
     placement.add_argument("--node-pinning", type=Path, help="Node-pinning YAML, in the same format as social network")
@@ -259,6 +264,7 @@ def parser():
 def main():
     p = parser()
     args = p.parse_args()
+    benchmark_storage.policy(args.storage)
     name = args.name or args.spec.removeprefix("docker_") + args.extra
     if not re.fullmatch(r"[a-z0-9][a-z0-9_]*", name):
         p.error("build name must contain only lowercase letters, digits and underscores")
@@ -345,7 +351,9 @@ def main():
         if args.no_pin_requests:
             command.append("--no-requests")
         run(command)
+    benchmark_storage.prepare(manifests, args.storage)
     if not args.skip_build or args.apply or args.build_collector:
+        benchmark_storage.preflight(manifests, output / 'storage-preflight.json')
         deployment_checks.preflight(manifests)
     if args.build_collector:
         collector_env = dict(os.environ, GOTOOLCHAIN=args.collector_toolchain)
@@ -356,6 +364,7 @@ def main():
     (output / "hotel-build.json").write_text(json.dumps({
         "spec": args.spec, "variant": variant, "namespace": args.namespace,
         "image_tag": args.image_tag, "images_built": not args.skip_build,
+        "storage": benchmark_storage.policy(args.storage),
         "frontend_service": f"frontend-service-{variant}-ctr",
     }, indent=2) + "\n")
     print(f"Build ready: {output}", flush=True)

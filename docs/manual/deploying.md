@@ -158,6 +158,72 @@ An existing file is never overwritten, so hand edits are kept. The `--anti-affin
 `--one-per-node` options imply `--wrk2api-deploy`, which runs the frontend as a single Deployment that
 can be placed, instead of one pod per node.
 
+### SSD database and trace storage
+
+Both one-shot scripts default to **verified SSD storage** for MongoDB, Redis and
+Elasticsearch. The shared `run_dsb_sn_e2e.py` and `run_dsb_sn_nw.py` campaign
+runners apply the same policy, including Hotel Reservation campaigns. Memcached
+and in-memory Jaeger do not need disk mounts.
+
+Before image builds or deployment teardown, the scripts inspect the eligible
+workers over SSH using passwordless `sudo`. They follow filesystem mounts and
+LVM/partition ancestry to check that every backing disk reports `ROTA=0`, and
+require at least 10 GiB free. Existing placement is preserved. Only verified
+nodes receive the `blueprint.uservices/ssd-ready=true` label; database pods
+require that label.
+
+Setup creates a dedicated `/var/lib/blueprint/ssd` root on each worker. If
+`/storage` is SSD-backed, that root is a symlink to `/storage/blueprint/ssd`;
+otherwise it uses the root filesystem only if that filesystem is SSD-backed.
+No disks are formatted, existing runtime directories are not relocated, and
+unmanaged database directories are never adopted. See
+[worker storage setup](cluster_setup.md#check-database-storage-before-performance-experiments)
+for a custom SSD filesystem.
+
+Each database has an init container, using the same database image, which checks
+the **actual mounted device** through sysfs and checks free space again before
+the database starts. It creates data directories owned by the image's database
+user. The normal database command and entrypoint remain intact. Startup fails
+on an HDD, unverifiable storage, missing setup, or insufficient space; seeding
+and benchmark deployment do not continue after a failed check. Review
+`storage-preflight.json` and `storage-verification.json` beside a one-shot build's
+`k8s/` directory, or in a campaign's run directory, for evidence.
+
+Data belongs to the **pod UID**. A container restart within a pod retains data;
+a replacement pod gets empty directories, matching the prior benchmark
+containers' ephemeral data behavior. This is benchmark storage, not a persistent
+database provisioning system. It is not replicated across nodes. Generate and
+apply a new deployment for a fresh experiment and run the usual initialization.
+
+Deleted pods leave their data for inspection. To reclaim only Blueprint-managed
+directories belonging to deleted pods, retaining at least one hour of recent
+data and protecting live pods in every namespace:
+
+```sh
+python utils/benchmark_storage.py prune --min-age-hours 1
+```
+
+The free-space check is a startup floor, not a capacity reservation or quota.
+Size the selected filesystem for the planned database and trace growth and prune
+between campaigns. To raise the floor, set `BLUEPRINT_SSD_MIN_FREE_GIB=20`.
+
+For an intentional comparison or externally managed storage, explicitly use
+`--storage off` on either build script, or
+`BLUEPRINT_BENCHMARK_STORAGE=off` on a campaign runner. This preserves existing
+external mounts or the image's default storage and records `image-default` on
+the pod template; it provides **no SSD verification**. `--skip-build` without
+`--apply` can generate SSD manifests offline; run
+`python utils/benchmark_storage.py preflight <k8s-directory>` before applying them
+manually. The independent init check still runs on every new pod.
+
+Workers need Python 3 and util-linux (`findmnt`, `lsblk`), reachable SSH hostnames
+and passwordless `sudo`. The init check uses `sh`, `awk`, `readlink`, `df`, `id`,
+`mkdir` and `chown` from the database image, with a root init container and a
+hostPath mount. Stock MongoDB, Redis and Elasticsearch images supply these; custom
+images must retain them and the expected database account, or specify a numeric
+`runAsUser`/`runAsGroup`. A virtual disk's `ROTA` flag reflects what the host
+reports; it does not independently establish a cloud provider's underlying media.
+
 ### Redis NUMA placement
 
 Generated Redis containers now start with CPU affinity restricted to one NUMA node.

@@ -45,6 +45,7 @@ SEED_DIR=$DSB/scripts                     # the seeder reads datasets/ relative 
 SEED_PY=$DSB/scripts/init_social_graph.py
 
 NODEPIN=""; WAIT_TIMEOUT=600
+STORAGE=${BLUEPRINT_BENCHMARK_STORAGE:-ssd}
 SPEC=""; NAME=""; CPD=""; GC=""; EXTRA=""; COLLECTOR=""
 CPD_MIN=""; CPD_MAX=""
 REVERSE_POLICY=""; REVERSE_PROBABILITY=""
@@ -124,6 +125,9 @@ PLACEMENT (stage [6]; generated only if node-pinning-<name>.yaml is absent)
                        --one-per-node.
 
 DEPLOY
+  --storage ssd|off    Verified SSD data for MongoDB, Redis and Elasticsearch (default ssd).
+                       off explicitly retains image/default external storage. Requires worker
+                       SSH + passwordless sudo for SSD preflight; no disk formatting.
   --apply              Evict whatever DSB-SN variant is live (auto-detected from
                        otelcol-<v>-ctr pods), apply this build, wait for rollout readiness.
   --seed               After apply: expose wrk2api as a NodePort and seed the social graph
@@ -142,6 +146,8 @@ ENVIRONMENT
   IMAGE_TAG                tag of the application images (default: a new timestamp, v<date>-<time>)
   BLUEPRINT_REDIS_NUMA_NODE Redis startup NUMA CPU placement: auto (default), off,
                            or a NUMA node number. Applies before initialization/seeding.
+  BLUEPRINT_BENCHMARK_STORAGE  ssd (default) or off; overridden by --storage.
+  BLUEPRINT_SSD_MIN_FREE_GIB   Minimum free space at preflight/startup (default 10).
 
 EXAMPLES
   # overhead-experiment fourway builds (passthrough, anti-affinity, no requests):
@@ -206,6 +212,7 @@ while [ $# -gt 0 ]; do
     --anti-affinity) ANTI=1; shift;;              # placement: no co-located traced call edges (implies pin wrk2api)
     --one-per-node) ONEPER=1; shift;;             # placement: every named service on its own auto-detected node
     --skip-build) SKIP_BUILD=1; shift;;
+    --storage) STORAGE=$2; shift 2;;
     --apply) DO_APPLY=1; shift;;
     --seed) DO_SEED=1; shift;;
     --noseed) DO_NOSEED=1; shift;;
@@ -216,6 +223,7 @@ done
 [ -n "$SPEC" ] && [ -n "$NAME" ] || usage
 [[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "build name may contain only letters, digits, underscores and hyphens"
 [[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout must be positive seconds"
+[[ "$STORAGE" = ssd || "$STORAGE" = off ]] || die "--storage must be ssd or off"
 [ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
 if [ -n "$NODEPIN" ]; then
   NODEPIN=$(realpath "$NODEPIN") || die "invalid --node-pinning path"
@@ -385,7 +393,9 @@ echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip request
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"
 
 python3 "$UTILS/deployment_checks.py" prepare "$K8S" || die "readiness probe preparation failed"
+python3 "$UTILS/benchmark_storage.py" prepare "$K8S" --mode "$STORAGE" || die "SSD manifest preparation failed"
 if [ "$SKIP_BUILD" != 1 ] || [ "$DO_APPLY" = 1 ] || [ "$BUILD_COLLECTOR" = 1 ]; then
+  python3 "$UTILS/benchmark_storage.py" preflight "$K8S" --evidence "$BUILD/storage-preflight.json" || die "SSD storage preflight failed"
   python3 "$UTILS/deployment_checks.py" preflight "$K8S" || die "cluster preflight failed before image builds"
 fi
 
@@ -411,6 +421,7 @@ echo "=== BUILD COMPLETE -> $K8S ==="
 #    at a time. Each active variant is removed via its own build_*/k8s manifests
 #    when the dir is locatable, else by name match on the live objects.
 echo "=== [7] teardown active variant(s) + apply ==="
+python3 "$UTILS/benchmark_storage.py" preflight "$K8S" --evidence "$BUILD/storage-preflight.json" || die "SSD preflight failed before teardown"
 ACTIVE=$(kubectl get pods -o name 2>/dev/null | sed -nE 's#^pod/otelcol-(.+)-ctr-.*$#\1#p' | sort -u)
 if [ -n "$ACTIVE" ]; then
   for v in $ACTIVE; do
@@ -437,6 +448,8 @@ kubectl apply  -f "$K8S" || die "kubectl apply failed"
 echo "=== wait for $VARIANT workload readiness ==="
 python3 "$UTILS/deployment_checks.py" wait "$K8S" --timeout "$WAIT_TIMEOUT" \
   || die "deployment did not become ready; seeding aborted"
+python3 "$UTILS/benchmark_storage.py" verify "$K8S" --evidence "$BUILD/storage-verification.json" \
+  || die "SSD startup verification failed; seeding aborted"
 
 # 8. NodePort-patch wrk2api (always, for --seed or --noseed), then init_social_graph
 #    ONLY for --seed. --noseed exists for zero-work variants that have no DBs to

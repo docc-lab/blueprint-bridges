@@ -194,6 +194,11 @@ Social Network and Hotel Reservation runners is follow-up work before the paper
 campaign. Fresh SSD trials need fresh data paths; reapplying these same manifests
 would retain the existing database contents.
 
+Follow-up: the standard runners now implement [verified SSD data placement](../manual/deploying.md#ssd-database-and-trace-storage)
+with per-pod data directories. The paragraph above records the experimental
+configuration used for these measurements; its fixed hostPath lifecycle differs
+from the subsequent default.
+
 
 ## Artifacts
 

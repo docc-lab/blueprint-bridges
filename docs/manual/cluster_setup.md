@@ -24,6 +24,7 @@ place first.
 | Privileged pods | Allowed in your current `kubectl` namespace; CPU frequency pinning runs a short-lived privileged pod on each node. |
 | Internet access | On the head node for `apt`, Go, GitHub (the collector, DeathStarBench, kompose) and the public images the builds start from; on every node for the `registry:2` and `busybox` images from Docker Hub. Application images come from the cluster's registry. |
 | Disk space | Images and generated builds take tens of gigabytes on the head node. |
+| SSD benchmark data | Worker SSH hostnames reachable from the head node, passwordless SSH and `sudo`, Python 3 and util-linux on workers, and an existing SSD filesystem with at least 10 GiB free. Database pods use hostPath mounts and root init containers to verify the mounted media. |
 
 Check the cluster before you start:
 
@@ -72,8 +73,9 @@ The script is idempotent: running it again skips what is already done and re-app
 | 6 | Adds you to the `docker` group. |
 | 7 | Deploys the image registry and waits for readiness (fails after 180 seconds): namespace `registry`, a 20 GiB volume, and the service on NodePort 30000 ([`utils/registry-*.yaml`](../../utils)). |
 | 8 | Pins the CPU frequency of every node to 2.2 GHz (see [CPU frequency](#cpu-frequency)). |
+| 9 | Prepares and verifies SSD database/trace storage on Ready schedulable workers, without formatting disks or moving existing runtime data. Sets the node label required by benchmark database pods. |
 
-Stages 7 and 8 need `kubectl`; if the cluster cannot be reached, they are skipped with a message
+Stages 7–9 need `kubectl`; if the cluster cannot be reached, they are skipped with a message
 that shows how to run them later.
 
 Afterwards, the head node has this layout:
@@ -97,6 +99,8 @@ Set these in the environment of `setup_environment.sh`:
 | `COLLECTOR_REPO` | `https://github.com/docc-lab/opentelemetry-collector-contrib.git` | Collector repository to clone. |
 | `COLLECTOR_BRANCH` | `retctx-reject-impl` | Collector branch to clone. |
 | `DSB_REPO` | `https://github.com/delimitrou/DeathStarBench.git` | DeathStarBench repository to clone. |
+| `BLUEPRINT_BENCHMARK_STORAGE` | `ssd` | Verify and use SSD storage. `off` explicitly skips this policy, including in subsequently invoked build/runners when exported. |
+| `BLUEPRINT_SSD_MIN_FREE_GIB` | `10` | Minimum free SSD capacity during host preflight and database pod initialization. |
 
 For example, `CPU_GHZ=2.0 utils/setup_environment.sh`.
 
@@ -135,11 +139,34 @@ storage. Follow logical volumes and bind mounts to their physical devices, and
 inspect the database container's mounts to identify the backing store for its
 data directory. The registry's NFS volume is a separate storage choice.
 
+The setup script and normal benchmark runners now configure a dedicated storage
+root automatically. They prefer `/storage/blueprint/ssd` if its filesystem is
+SSD-backed; otherwise they use `/var/lib/blueprint/ssd` on an SSD root filesystem.
+They never format disks or silently fall back to an HDD. Existing managed roots
+are rechecked rather than moved. To prepare a different existing SSD filesystem
+on a worker **before** its default root is created:
+
+```sh
+python utils/benchmark_storage.py configure --node node-2 --target /mnt/ssd/blueprint/ssd
+```
+
+To configure or recheck the default roots on all eligible workers:
+
+```sh
+python utils/benchmark_storage.py configure
+```
+
+These commands need worker SSH and passwordless `sudo`; failures identify the
+node and the backing-media or free-space problem. On a cluster with an external
+storage policy, explicitly export `BLUEPRINT_BENCHMARK_STORAGE=off` and provide
+the database mounts yourself. This bypasses the SSD guarantee.
+
 For comparable performance results, record and keep database media consistent
 across workers and trials. Keep diagnostic packet writes off the database's
 physical disk: use a separate device or a RAM capture directory with sufficient
-capacity, then copy captures after the measurement. `setup_environment.sh` does
-not relocate existing runtime or database data. See the
+capacity, then copy captures after the measurement. Existing runtime and database
+data are not relocated. See [SSD data lifecycle and cleanup](deploying.md#ssd-database-and-trace-storage)
+and the
 [December storage-stall investigation](../experiments/2026-12-10-redis-numa-default.md)
 for the observed consequences and limitations of the measurements.
 

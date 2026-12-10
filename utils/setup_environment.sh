@@ -21,6 +21,7 @@
 #   7. Apply the in-cluster docker registry (namespace + pvc + deployment + service)
 #   8. Pin all k8s nodes' CPUs to 2.2 GHz for deterministic clocks across runs
 #        (pin-cpu-22ghz.sh pin --all)
+#   9. Configure and verify existing SSD space on worker nodes (no formatting).
 #
 # Idempotent: safe to re-run. Assumes passwordless sudo. The registry + CPU-pin
 # steps need a working kubectl context (skipped with a notice if unreachable).
@@ -38,28 +39,33 @@ setup_environment.sh — one-time bootstrap of the build and deploy toolchain on
 (requirements and details: docs/manual/cluster_setup.md)
 
 USAGE
-  utils/setup_environment.sh            # run all 8 stages (idempotent, safe to re-run)
+  utils/setup_environment.sh            # run all 9 stages (idempotent, safe to re-run)
   utils/setup_environment.sh -h|--help  # this help
 
 STAGES (all idempotent)
-  1/8  base apt packages       git curl ca-certificates python3-venv python3-pip
-  2/8  clone sibling repos     opentelemetry-collector-contrib + DeathStarBench
+  1/9  base apt packages       git curl ca-certificates python3-venv python3-pip
+  2/9  clone sibling repos     opentelemetry-collector-contrib + DeathStarBench
                                (--recurse-submodules), next to this repository.
                                Skipped per-repo if already cloned — a restored copy
                                with local changes is never touched.
-  3/8  build wrk2              DeathStarBench's load generator, patched for -D pareto -> /usr/local/bin/wrk
-  4/8  toolchain               Go (go.dev tarball, PATH into ~/.bashrc + ~/.profile),
+  3/9  build wrk2              DeathStarBench's load generator, patched for -D pareto -> /usr/local/bin/wrk
+  4/9  toolchain               Go (go.dev tarball, PATH into ~/.bashrc + ~/.profile),
                                protobuf compiler+lib, protoc-gen-go(-grpc), kompose
-  5/8  python venv             .venv in this repository, with utils/requirements.txt
-  6/8  docker group            adds $USER to 'docker' (newgrp docker / re-login after)
-  7/8  in-cluster registry     namespace+pvc+deployment+service at NodePort 30000
+  5/9  python venv             .venv in this repository, with utils/requirements.txt
+  6/9  docker group            adds $USER to 'docker' (newgrp docker / re-login after)
+  7/9  in-cluster registry     namespace+pvc+deployment+service at NodePort 30000
                                (skipped with a notice if kubectl is unreachable)
-  8/8  CPU pin                 pins EVERY k8s node to a fixed clock via
+  8/9  CPU pin                 pins EVERY k8s node to a fixed clock via
                                pin-cpu-22ghz.sh pin <ghz> --all. Nodes are
                                AUTO-DETECTED from `kubectl get nodes` — works for
                                any cluster size. NOT reboot-persistent.
+  9/9  SSD storage             verifies existing worker SSD filesystems and prepares
+                               database storage roots; requires worker SSH + sudo.
+                               BLUEPRINT_BENCHMARK_STORAGE=off explicitly skips it.
 
 ENVIRONMENT OVERRIDES
+  BLUEPRINT_BENCHMARK_STORAGE=ssd|off   verified SSD benchmark storage (default ssd)
+  BLUEPRINT_SSD_MIN_FREE_GIB=<GiB>      free-space floor (default 10)
   CPU_GHZ=<ghz>         target clock for stage 8 (default 2.2 = c220g5 base clock)
   COLLECTOR_REPO=<url>  collector fork to clone (default docc-lab/opentelemetry-collector-contrib)
   COLLECTOR_BRANCH=<b>  collector branch to clone (default retctx-reject-impl, the bridges' collector)
@@ -103,13 +109,13 @@ DSB_REPO=${DSB_REPO:-https://github.com/delimitrou/DeathStarBench.git}
 CPU_GHZ=${CPU_GHZ:-2.2}
 
 # =========================================================================
-log "1/8  base apt packages"
+log "1/9  base apt packages"
 # =========================================================================
 sudo apt-get update -qq
 sudo apt-get install -y git curl ca-certificates python3-venv python3-pip
 
 # =========================================================================
-log "2/8  clone sibling repos into $BASE"
+log "2/9  clone sibling repos into $BASE"
 # =========================================================================
 clone_if_absent(){   # <url> <dest> [extra git clone args...]
   local url=$1 dest=$2; shift 2
@@ -128,7 +134,7 @@ clone_if_absent "$DSB_REPO"       "$BASE/DeathStarBench" --recurse-submodules
   warn "DeathStarBench submodule update skipped/failed"
 
 # =========================================================================
-log "3/8  build DeathStarBench wrk2 load generator -> /usr/local/bin/wrk"
+log "3/9  build DeathStarBench wrk2 load generator -> /usr/local/bin/wrk"
 # =========================================================================
 sudo apt-get install -y build-essential libssl-dev libz-dev luarocks
 sudo luarocks install luasocket
@@ -149,14 +155,14 @@ else
 fi
 
 # =========================================================================
-log "4/8  toolchain (Go + protobuf + kompose) via install_blueprint_deps.sh"
+log "4/9  toolchain (Go + protobuf + kompose) via install_blueprint_deps.sh"
 # =========================================================================
 bash "$SCRIPT_DIR/install_blueprint_deps.sh"
 # make the freshly-installed Go usable for the remainder of THIS script
 export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"
 
 # =========================================================================
-log "5/8  python venv + deps -> $VENV"
+log "5/9  python venv + deps -> $VENV"
 # =========================================================================
 [ -d "$VENV" ] || python3 -m venv "$VENV"
 "$VENV/bin/pip" install --upgrade pip -q
@@ -165,7 +171,7 @@ log "5/8  python venv + deps -> $VENV"
 echo "venv ready: $VENV"
 
 # =========================================================================
-log "6/8  add $USER to the 'docker' group"
+log "6/9  add $USER to the 'docker' group"
 # =========================================================================
 if id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then
   echo "$USER already in docker group"
@@ -175,7 +181,7 @@ else
 fi
 
 # =========================================================================
-log "7/8  apply in-cluster docker registry (namespace 'registry', NodePort 30000)"
+log "7/9  apply in-cluster docker registry (namespace 'registry', NodePort 30000)"
 # =========================================================================
 if kubectl cluster-info >/dev/null 2>&1; then
   kubectl create namespace registry --dry-run=client -o yaml | kubectl apply -f -
@@ -196,7 +202,7 @@ else
 fi
 
 # =========================================================================
-log "8/8  pin all node CPUs to ${CPU_GHZ} GHz (deterministic clocks across runs)"
+log "8/9  pin all node CPUs to ${CPU_GHZ} GHz (deterministic clocks across runs)"
 # =========================================================================
 if kubectl cluster-info >/dev/null 2>&1; then
   bash "$SCRIPT_DIR/pin-cpu-22ghz.sh" pin "$CPU_GHZ" --all \
@@ -205,6 +211,20 @@ if kubectl cluster-info >/dev/null 2>&1; then
 else
   warn "kubectl cluster not reachable — skipping CPU pin. Run later: utils/pin-cpu-22ghz.sh pin $CPU_GHZ --all"
 fi
+
+# =========================================================================
+log "9/9  verify SSD storage on worker nodes"
+# =========================================================================
+case "${BLUEPRINT_BENCHMARK_STORAGE:-ssd}" in
+  off) warn "SSD benchmark storage explicitly disabled (BLUEPRINT_BENCHMARK_STORAGE=off)" ;;
+  ssd)
+    if kubectl cluster-info >/dev/null 2>&1; then
+      "$VENV/bin/python" "$SCRIPT_DIR/benchmark_storage.py" configure
+    else
+      warn "kubectl unavailable — SSD setup deferred until the build/deploy preflight."
+    fi ;;
+  *) echo "ERROR: BLUEPRINT_BENCHMARK_STORAGE must be ssd or off" >&2; exit 1 ;;
+esac
 
 # =========================================================================
 log "DONE"

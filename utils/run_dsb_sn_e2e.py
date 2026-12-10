@@ -26,6 +26,7 @@ import urllib.request
 import yaml
 
 from prepare_dsb_sn_e2e import REPO, DSB, write_json
+import benchmark_storage
 from dsb_apps import APPS, app_of, entry_url  # Tomislav-RetCtx: per-application constants
 
 LUA = DSB / 'scripts/compose-post.lua'
@@ -361,11 +362,12 @@ def verify_deployment(case, directory, smoke):
 
 def deploy_seed(case, directory, smoke):
     namespace, variant = case['namespace'], case['variant']
-    teardown(namespace, directory)
     source = Path(case['case']) / 'manifest.yaml'
     expected = json.loads((source.parent / 'build-complete.json').read_text())['manifest_sha256']
     assert hashlib.sha256(source.read_bytes()).hexdigest() == expected
     documents = list(yaml.safe_load_all(source.read_text()))
+    benchmark_storage.prepare_documents(documents)
+    benchmark_storage.preflight_documents(documents, directory / 'storage-preflight.json')
     if smoke:
         for doc in documents:
             if doc['kind'] == 'Deployment' and '-service-' in doc['metadata']['name']:
@@ -375,8 +377,10 @@ def deploy_seed(case, directory, smoke):
                             env['value'] = '1'
     manifest = directory / 'applied.yaml'
     manifest.write_text(yaml.safe_dump_all(documents, sort_keys=False))
+    teardown(namespace, directory)
     kube(namespace, 'apply', '-f', str(manifest), timeout=180)
     verify_deployment(case, directory, smoke)
+    benchmark_storage.verify_documents(documents, namespace, directory / 'storage-verification.json')
     with (directory / 'seed.log').open('w') as log:
         execute([os.sys.executable, SEED, '--ip', '10.10.1.1', '--port', '23229', '--limit', '200'],
                 cwd='/users/tomislav/DeathStarBench/socialNetwork', timeout=900,

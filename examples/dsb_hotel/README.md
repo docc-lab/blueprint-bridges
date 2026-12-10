@@ -30,9 +30,12 @@ remains a synthetic benchmark with simplified date and reservation handling.
 Constructors automatically seed 80 hotel profiles and the `Cornell_N` users,
 including `Cornell_1` / `1111111111`. No separate seed step is needed. Initialization
 inserts data again when a backend service restarts against an existing database.
-Generated MongoDB and Elasticsearch containers have ephemeral storage; this
-wiring does not provide persistent volumes or restart-safe initialization.
-Use fresh backends for clean benchmark runs.
+The Kubernetes build script and campaign runner put MongoDB and Elasticsearch
+data on verified SSD storage by default. Data survives a container restart,
+but a replacement pod starts empty. This does not make service initialization
+restart-safe; use fresh backends for clean benchmark runs. See the
+[storage checks and cleanup guide](../../docs/manual/deploying.md#ssd-database-and-trace-storage).
+Directly generated Compose deployments retain the images' default storage.
 
 ## One-shot build and deployment
 
@@ -98,6 +101,9 @@ Useful options:
   Applying hotel does not delete existing hotel variants or social network
   resources. Remove an old build with `kubectl delete -f OLD_BUILD/k8s/` when
   switching experiments.
+- `--storage ssd|off`: verified SSD storage by default, requiring worker SSH and
+  passwordless `sudo`. `off` explicitly bypasses this policy. Free SSD space is
+  checked before deployment and again at database startup.
 - `--nodeport [PORT]`: expose the frontend, allocating a port unless specified.
   `--wait-timeout` defaults to five minutes per workload.
 

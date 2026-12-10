@@ -29,6 +29,12 @@ removes resource reservations but keeps node selectors. Placement and CPU/memory
 capacity are checked before images are built. Readiness failure aborts seeding;
 `--wait-timeout SECONDS` adjusts the total readiness deadline (default 600).
 
+MongoDB, Redis and Elasticsearch use verified SSD storage by default, requiring
+worker SSH and passwordless `sudo`. Each replacement pod starts with fresh data;
+container restarts retain it. See [storage checks and cleanup](../../docs/manual/deploying.md#ssd-database-and-trace-storage).
+`--storage off` explicitly bypasses this policy. Direct Compose generation below
+retains the images' default storage.
+
 **Applying a Social Network build removes the currently running Social Network
 variant.** Choose a distinct build name to preserve generated files, and `--extra`
 to distinguish resource/image names. See the

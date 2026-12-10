@@ -1,0 +1,363 @@
+{
+  "nodes": {
+    "node-1": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 57917345792,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-2": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 57492398080,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-3": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 58274902016,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-4": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 58293338112,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-5": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 57771368448,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-6": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 58611744768,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-7": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 58600062976,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-8": {
+      "path": "/storage/blueprint/ssd",
+      "mount": {
+        "source": "/dev/mapper/emulab-k8s",
+        "target": "/storage",
+        "fstype": "ext4",
+        "maj:min": "253:0"
+      },
+      "physical_disks": [
+        "/dev/sdb"
+      ],
+      "free_bytes": 356635291648,
+      "alias": "/var/lib/blueprint/ssd"
+    },
+    "node-9": {
+      "path": "/var/lib/blueprint/ssd",
+      "mount": {
+        "source": "/dev/sda3",
+        "target": "/",
+        "fstype": "ext3",
+        "maj:min": "8:3"
+      },
+      "physical_disks": [
+        "/dev/sda"
+      ],
+      "free_bytes": 58616098816,
+      "alias": "/var/lib/blueprint/ssd"
+    }
+  },
+  "lifecycle": {
+    "same_pod_restart_retained_data": true,
+    "replacement_pod_started_empty": true,
+    "old_uid": "95b76010-940d-4f0d-ad8f-bf24cd7870d4",
+    "new_uid": "c326d106-5e60-456b-aa05-a98d1c4d659e"
+  },
+  "hdd_rejection": "Blueprint SSD check failed: rotational device /sys/devices/pci0000:3a/0000:3a:02.0/0000:3c:00.0/host3/port-3:1/end_device-3:1/target3:0:1/3:0:1:0/block/sdb",
+  "individual_stores": [
+    {
+      "pod": "ssd-smoke-elasticsearch-55d65c5d9f-rqt2g",
+      "uid": "ed3b9e7d-492c-4c0a-962b-9652883d1b18",
+      "node": "node-9",
+      "checks": {
+        "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=ed3b9e7d-492c-4c0a-962b-9652883d1b18\n"
+      }
+    },
+    {
+      "pod": "ssd-smoke-mongo-lvm-7b5775db98-7lhd8",
+      "uid": "a04dbeac-f60e-4584-bb4e-831e445e1b9a",
+      "node": "node-8",
+      "checks": {
+        "blueprint-ssd-0": "Blueprint SSD storage verified: device=253:0 pod=a04dbeac-f60e-4584-bb4e-831e445e1b9a\n"
+      }
+    },
+    {
+      "pod": "ssd-smoke-mongo-root-59df689dcc-p9568",
+      "uid": "b239bf32-1583-4b16-86cf-a3330dcd4413",
+      "node": "node-2",
+      "checks": {
+        "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=b239bf32-1583-4b16-86cf-a3330dcd4413\n"
+      }
+    },
+    {
+      "pod": "ssd-smoke-redis-765597d498-x8h9n",
+      "uid": "21c64489-d007-4a6b-978f-64ac0ff3fab7",
+      "node": "node-3",
+      "checks": {
+        "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=21c64489-d007-4a6b-978f-64ac0ff3fab7\n"
+      }
+    }
+  ],
+  "social": {
+    "stores": [
+      {
+        "pod": "elasticsearch-pb-esonboarding-ctr-66b9878948-fjs2z",
+        "uid": "3994ec6f-b2c4-4fbf-8311-b05c4840f839",
+        "node": "node-9",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=3994ec6f-b2c4-4fbf-8311-b05c4840f839\n"
+        }
+      },
+      {
+        "pod": "hometimeline-cache-pb-esonboarding-ctr-565cc847fd-m6n6x",
+        "uid": "93180176-c02d-4567-8489-776269a807f9",
+        "node": "node-2",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=93180176-c02d-4567-8489-776269a807f9\n"
+        }
+      },
+      {
+        "pod": "post-cache-pb-esonboarding-ctr-7f97b84fc9-4vs54",
+        "uid": "7f3c1ff8-9453-4bc6-9c61-9468b12a7077",
+        "node": "node-5",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=7f3c1ff8-9453-4bc6-9c61-9468b12a7077\n"
+        }
+      },
+      {
+        "pod": "post-db-pb-esonboarding-ctr-64995c5bf8-558sc",
+        "uid": "6d3215b0-ab3c-422a-8b2f-d66149485629",
+        "node": "node-5",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=6d3215b0-ab3c-422a-8b2f-d66149485629\n"
+        }
+      },
+      {
+        "pod": "social-cache-pb-esonboarding-ctr-6748b66dd9-mv95x",
+        "uid": "cfbeaef0-8a3f-4636-9857-dd1314205384",
+        "node": "node-4",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=cfbeaef0-8a3f-4636-9857-dd1314205384\n"
+        }
+      },
+      {
+        "pod": "social-db-pb-esonboarding-ctr-7df8fd69d4-wgzml",
+        "uid": "99be51a1-41b2-4aff-a37c-19643714b6ae",
+        "node": "node-4",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=99be51a1-41b2-4aff-a37c-19643714b6ae\n"
+        }
+      },
+      {
+        "pod": "urlshorten-db-pb-esonboarding-ctr-5669f8cc79-8xbx2",
+        "uid": "83444bf8-24f1-40d3-b195-fa34599da17c",
+        "node": "node-2",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=83444bf8-24f1-40d3-b195-fa34599da17c\n"
+        }
+      },
+      {
+        "pod": "user-cache-pb-esonboarding-ctr-7dd5444957-w6ngc",
+        "uid": "0362fc15-2d4f-4758-995d-e393a2fb49ed",
+        "node": "node-8",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=253:0 pod=0362fc15-2d4f-4758-995d-e393a2fb49ed\n"
+        }
+      },
+      {
+        "pod": "user-db-pb-esonboarding-ctr-677696b7b-ww5kv",
+        "uid": "0700f813-3ae8-4c02-8b87-8ad8dbf3ee31",
+        "node": "node-8",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=253:0 pod=0700f813-3ae8-4c02-8b87-8ad8dbf3ee31\n"
+        }
+      },
+      {
+        "pod": "usertimeline-cache-pb-esonboarding-ctr-6d774c5bc-gmdj2",
+        "uid": "91e1b7e1-69b5-4e99-819a-fc269ad424b3",
+        "node": "node-3",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=91e1b7e1-69b5-4e99-819a-fc269ad424b3\n"
+        }
+      },
+      {
+        "pod": "usertimeline-db-pb-esonboarding-ctr-6d5947898-4klzn",
+        "uid": "912a18bc-1287-483e-bccd-f7f0351fa99a",
+        "node": "node-3",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=912a18bc-1287-483e-bccd-f7f0351fa99a\n"
+        }
+      }
+    ],
+    "smoke": {
+      "trace_id": "dfce4f226937fddf167274d8c66a94b0",
+      "span_count": 23,
+      "services": [
+        "unknown_service:composepost_service_pb_esonboarding_proc",
+        "unknown_service:hometimeline_service_pb_esonboarding_proc",
+        "unknown_service:media_service_pb_esonboarding_proc",
+        "unknown_service:post_storage_service_pb_esonboarding_proc",
+        "unknown_service:socialgraph_service_pb_esonboarding_proc",
+        "unknown_service:text_service_pb_esonboarding_proc",
+        "unknown_service:uniqueid_service_pb_esonboarding_proc",
+        "unknown_service:urlshorten_service_pb_esonboarding_proc",
+        "unknown_service:user_service_pb_esonboarding_proc",
+        "unknown_service:usermention_service_pb_esonboarding_proc",
+        "unknown_service:usertimeline_service_pb_esonboarding_proc",
+        "unknown_service:wrk2api_service_pb_esonboarding_proc"
+      ],
+      "app": "social-network",
+      "operation": "ComposePost",
+      "request_started_us": 1796923690650920,
+      "frontend": "wrk2api-service-pb-esonboarding-ctr",
+      "jaeger": "jaeger-pb-esonboarding-ctr"
+    }
+  },
+  "hotel": {
+    "stores": [
+      {
+        "pod": "elasticsearch-hotel-cgpb-esonboarding-ctr-7bf74dc7f9-pw4jj",
+        "uid": "7dc32e11-57b7-4f46-a150-071a9de16948",
+        "node": "node-5",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=7dc32e11-57b7-4f46-a150-071a9de16948\n"
+        }
+      },
+      {
+        "pod": "geo-db-hotel-cgpb-esonboarding-ctr-5657db9884-kj2gx",
+        "uid": "1ef62468-38fe-4b0a-a445-af9b8098dd8f",
+        "node": "node-3",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=1ef62468-38fe-4b0a-a445-af9b8098dd8f\n"
+        }
+      },
+      {
+        "pod": "profile-db-hotel-cgpb-esonboarding-ctr-764fbf966-54n84",
+        "uid": "84d6f9ae-99c0-44e7-8639-264ac24463fd",
+        "node": "node-5",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=84d6f9ae-99c0-44e7-8639-264ac24463fd\n"
+        }
+      },
+      {
+        "pod": "rate-db-hotel-cgpb-esonboarding-ctr-6d544c796b-pjtxr",
+        "uid": "adbbad7b-329e-46ca-9f00-5718e8c07c76",
+        "node": "node-4",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=adbbad7b-329e-46ca-9f00-5718e8c07c76\n"
+        }
+      },
+      {
+        "pod": "recomd-db-hotel-cgpb-esonboarding-ctr-5cc84d5d56-snc27",
+        "uid": "f6be8b8d-4d94-4763-97db-ab35b712f5ef",
+        "node": "node-6",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=f6be8b8d-4d94-4763-97db-ab35b712f5ef\n"
+        }
+      },
+      {
+        "pod": "reserv-db-hotel-cgpb-esonboarding-ctr-7c9ffcdfbf-jl7b7",
+        "uid": "4ee077e8-3627-42f8-b273-e0e4aeee5610",
+        "node": "node-8",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=253:0 pod=4ee077e8-3627-42f8-b273-e0e4aeee5610\n"
+        }
+      },
+      {
+        "pod": "user-db-hotel-cgpb-esonboarding-ctr-7d8799dd6-jl7f7",
+        "uid": "0bf8fd48-eb00-4437-a260-4c92975ed220",
+        "node": "node-7",
+        "checks": {
+          "blueprint-ssd-0": "Blueprint SSD storage verified: device=8:3 pod=0bf8fd48-eb00-4437-a260-4c92975ed220\n"
+        }
+      }
+    ],
+    "smoke": {
+      "trace_id": "9461862ab259790b4585007209e5d49e",
+      "span_count": 11,
+      "services": [
+        "unknown_service:frontend_service_hotel_cgpb_esonboarding_proc",
+        "unknown_service:geo_service_hotel_cgpb_esonboarding_proc",
+        "unknown_service:profile_service_hotel_cgpb_esonboarding_proc",
+        "unknown_service:rate_service_hotel_cgpb_esonboarding_proc",
+        "unknown_service:reserv_service_hotel_cgpb_esonboarding_proc",
+        "unknown_service:search_service_hotel_cgpb_esonboarding_proc"
+      ],
+      "app": "hotel",
+      "operation": "SearchHandler",
+      "request_started_us": 1796924017735300,
+      "frontend": "frontend-service-hotel-cgpb-esonboarding-ctr",
+      "jaeger": "jaeger-hotel-cgpb-esonboarding-ctr"
+    }
+  }
+}
