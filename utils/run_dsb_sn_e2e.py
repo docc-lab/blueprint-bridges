@@ -253,19 +253,25 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
     if connections is None:
         connections = max(1, math.ceil(rate * rate / 20000))
     threads = max(1, math.ceil(connections / 10))
-    binary = generator['binary'] if generator else 'wrk'
+    binary = generator.get('binary', 'wrk') if generator else 'wrk'
     # Tomislav-RetCtx: the workload script and entry NodePort come from the app table
     # (SN: compose-post.lua on 23229, unchanged; hotel: search-hotels.lua on 23230).
     spec = APPS[app]
     lua, lua_env = (workload['lua'], workload['lua_env']) if workload else (spec['lua'], spec['lua_env'])
     argv = [binary, '-t', str(threads), '-c', str(connections), '-d', f'{seconds}s',
             '-r', '-L', '-s', str(lua), entry_url(spec), '-R', str(rate)]
-    if generator:
+    if generator and generator['dist'] == 'pareto':
         argv += ['-D', generator['dist'],
                  '--burst-alpha', str(generator['burst_alpha']),
                  '--burst-cap', str(generator['burst_cap']),
                  '--burst-epoch', str(generator['burst_epoch']),
                  '--burst-seed', str(seed)]
+    elif generator:
+        # 'exp': exponential inter-send gaps per connection, so the aggregate offered
+        # load is Poisson. The default fixed interval phase-locks connections into
+        # rate-dependent bursts (docs/experiments/2026-12-10 ramp notes).
+        assert generator['dist'] in ('exp', 'fixed'), generator
+        argv += ['-D', generator['dist']]
     record = {'argv': argv, 'seed': seed, 'offered_rps': rate, 'offer_seconds': seconds, 'app': app,
               'workload': workload['name'] if workload else None, 'lua_env': dict(lua_env),
               'started': now(), 'connections': connections, 'threads': threads,
@@ -279,7 +285,7 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
                                    env=dict(os.environ, RANDOM_SEED=str(seed), LC_ALL='C', **lua_env,
                                             # one "burst epoch k g rate" line per epoch in wrk.stderr, so the
                                             # realised per-epoch offered rate can be lined up with the collectors
-                                            **({'WRK_BURST_TRACE': '1'} if generator else {})))
+                                            **({'WRK_BURST_TRACE': '1'} if generator and generator['dist'] == 'pareto' else {})))
         try:
             code = process.wait(timeout=seconds + 60)
         except BaseException:
