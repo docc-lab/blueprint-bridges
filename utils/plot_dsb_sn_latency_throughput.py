@@ -10,10 +10,11 @@ Past saturation throughput falls while latency climbs, so the curve doubles back
 The rising branch is drawn solid; the post-saturation points are drawn faint rather
 than discarded, so nothing is hidden. --no-tail omits them entirely.
 
-Latencies are coordinated-omission-corrected from an open-loop generator: past
-saturation they include queueing at the load generator and grow without bound, so
-the vertical part of each curve is real but its height is not a service-quality
-measurement.
+Latency semantics depend on the recorded generator build. The repository's
+DeathStarBench wrk2 fork records actual-send-to-response latency, including waiting
+behind pipelined requests but excluding delay before actual send. It does not use
+the coordinated-omission correction of other wrk2 implementations. Interpret
+overloaded points with completed throughput, errors and generator provenance.
 """
 import argparse
 import json
@@ -274,8 +275,9 @@ def main():
                    '2.7 % worst, so no x spread is drawn.',
          'branch_rule': 'rising branch = throughput still within 0.5 % of the best seen so far; '
                         'post-saturation points drawn faint',
-         'note': 'coordinated-omission-corrected latency from an open-loop generator; past saturation '
-                 'it includes generator queueing and is not a service-quality measurement'}, indent=1))
+         'note': 'latency semantics depend on the generator build; the repository DeathStarBench '
+                 'wrk2 fork measures actual send to response, without coordinated-omission '
+                 'correction; interpret overload with completed throughput and errors'}, indent=1))
     for kind, s in summary.items():
         print(f"{LABELS[kind]:11} capacity {s['capacity_rps']:7.0f} rps | rising {s['rising_points']}/{s['total_points']} points")
 

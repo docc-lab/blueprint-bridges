@@ -1,0 +1,722 @@
+[
+  {
+    "second": 0,
+    "http_p99_ms": 51.3346004486084,
+    "page_faults": 99130.0,
+    "socket1_fraction": 0.1
+  },
+  {
+    "second": 1,
+    "http_p99_ms": 53.27341079711913,
+    "page_faults": 94473.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 2,
+    "http_p99_ms": 51.163954734802246,
+    "page_faults": 89226.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 3,
+    "http_p99_ms": 50.26838302612305,
+    "page_faults": 74918.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 4,
+    "http_p99_ms": 52.53572702407837,
+    "page_faults": 86781.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 5,
+    "http_p99_ms": 47.74052381515503,
+    "page_faults": 58724.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 6,
+    "http_p99_ms": 51.28506898880005,
+    "page_faults": 59482.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 7,
+    "http_p99_ms": 42.10337162017822,
+    "page_faults": 60852.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 8,
+    "http_p99_ms": 51.32929563522339,
+    "page_faults": 57114.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 9,
+    "http_p99_ms": 42.2567343711853,
+    "page_faults": 47129.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 10,
+    "http_p99_ms": 49.167280197143555,
+    "page_faults": 50535.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 11,
+    "http_p99_ms": 37.482004165649414,
+    "page_faults": 41777.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 12,
+    "http_p99_ms": 42.97670364379883,
+    "page_faults": 41852.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 13,
+    "http_p99_ms": 43.44886302947998,
+    "page_faults": 50381.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 14,
+    "http_p99_ms": 50.76340436935425,
+    "page_faults": 43317.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 15,
+    "http_p99_ms": 41.60696506500244,
+    "page_faults": 25766.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 16,
+    "http_p99_ms": 51.53454542160034,
+    "page_faults": 52481.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 17,
+    "http_p99_ms": 38.74919891357422,
+    "page_faults": 38078.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 18,
+    "http_p99_ms": 45.043690204620354,
+    "page_faults": 34501.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 19,
+    "http_p99_ms": 49.11052227020264,
+    "page_faults": 49032.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 20,
+    "http_p99_ms": 39.85358476638794,
+    "page_faults": 25901.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 21,
+    "http_p99_ms": 37.63021230697632,
+    "page_faults": 21378.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 22,
+    "http_p99_ms": 40.1723575592041,
+    "page_faults": 11584.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 23,
+    "http_p99_ms": 52.250874042510986,
+    "page_faults": 38669.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 24,
+    "http_p99_ms": 37.033934593200684,
+    "page_faults": 15237.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 25,
+    "http_p99_ms": 47.99879312515259,
+    "page_faults": 45433.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 26,
+    "http_p99_ms": 44.920828342437744,
+    "page_faults": 22469.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 27,
+    "http_p99_ms": 45.242600440979,
+    "page_faults": 37718.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 28,
+    "http_p99_ms": 39.36126947402954,
+    "page_faults": 24755.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 29,
+    "http_p99_ms": 43.95188331604004,
+    "page_faults": 31458.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 30,
+    "http_p99_ms": 41.36337995529175,
+    "page_faults": 20954.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 31,
+    "http_p99_ms": 36.376914978027344,
+    "page_faults": 12376.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 32,
+    "http_p99_ms": 45.00151872634888,
+    "page_faults": 26209.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 33,
+    "http_p99_ms": 39.061102867126465,
+    "page_faults": 11500.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 34,
+    "http_p99_ms": 43.19036245346069,
+    "page_faults": 26692.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 35,
+    "http_p99_ms": 42.43161916732788,
+    "page_faults": 25205.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 36,
+    "http_p99_ms": 44.828526973724365,
+    "page_faults": 13326.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 37,
+    "http_p99_ms": 52.61660814285278,
+    "page_faults": 39800.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 38,
+    "http_p99_ms": 39.28704500198364,
+    "page_faults": 24783.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 39,
+    "http_p99_ms": 42.24813938140869,
+    "page_faults": 13082.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 40,
+    "http_p99_ms": 48.45974683761597,
+    "page_faults": 35765.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 41,
+    "http_p99_ms": 45.65753936767578,
+    "page_faults": 19905.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 42,
+    "http_p99_ms": 41.72009229660034,
+    "page_faults": 22320.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 43,
+    "http_p99_ms": 44.6834921836853,
+    "page_faults": 23807.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 44,
+    "http_p99_ms": 40.0217080116272,
+    "page_faults": 14610.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 45,
+    "http_p99_ms": 35.90087413787842,
+    "page_faults": 9538.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 46,
+    "http_p99_ms": 45.86246967315673,
+    "page_faults": 33621.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 47,
+    "http_p99_ms": 40.486204624176025,
+    "page_faults": 15286.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 48,
+    "http_p99_ms": 38.83011341094971,
+    "page_faults": 9593.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 49,
+    "http_p99_ms": 37.02414512634277,
+    "page_faults": 26492.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 50,
+    "http_p99_ms": 40.99271059036255,
+    "page_faults": 26274.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 51,
+    "http_p99_ms": 40.132598876953125,
+    "page_faults": 14609.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 52,
+    "http_p99_ms": 36.69320344924927,
+    "page_faults": 10538.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 53,
+    "http_p99_ms": 44.4655442237854,
+    "page_faults": 40475.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 54,
+    "http_p99_ms": 38.22939872741699,
+    "page_faults": 19093.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 55,
+    "http_p99_ms": 38.48696708679199,
+    "page_faults": 11693.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 56,
+    "http_p99_ms": 40.13311147689819,
+    "page_faults": 15663.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 57,
+    "http_p99_ms": 42.76381492614746,
+    "page_faults": 29353.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 58,
+    "http_p99_ms": 44.39332723617554,
+    "page_faults": 16912.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 59,
+    "http_p99_ms": 39.22422170639038,
+    "page_faults": 11299.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 60,
+    "http_p99_ms": 52.49880075454712,
+    "page_faults": 47268.0,
+    "socket1_fraction": 0.4
+  },
+  {
+    "second": 61,
+    "http_p99_ms": 56.36483907699585,
+    "page_faults": 97104.0,
+    "socket1_fraction": 0.3
+  },
+  {
+    "second": 62,
+    "http_p99_ms": 251.42038106918335,
+    "page_faults": 95061.0,
+    "socket1_fraction": 0.9
+  },
+  {
+    "second": 63,
+    "http_p99_ms": 353.0295491218567,
+    "page_faults": 148693.0,
+    "socket1_fraction": 0.4
+  },
+  {
+    "second": 64,
+    "http_p99_ms": 566.5766882896423,
+    "page_faults": 125527.0,
+    "socket1_fraction": 0.7
+  },
+  {
+    "second": 65,
+    "http_p99_ms": 571.9649171829224,
+    "page_faults": 150066.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 66,
+    "http_p99_ms": 629.4001293182373,
+    "page_faults": 131384.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 67,
+    "http_p99_ms": 668.9383149147034,
+    "page_faults": 144221.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 68,
+    "http_p99_ms": 626.7775797843933,
+    "page_faults": 138821.0,
+    "socket1_fraction": 0.0
+  },
+  {
+    "second": 69,
+    "http_p99_ms": 505.01363992691034,
+    "page_faults": 130789.0,
+    "socket1_fraction": 0.5
+  },
+  {
+    "second": 70,
+    "http_p99_ms": 599.249050617218,
+    "page_faults": 116872.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 71,
+    "http_p99_ms": 980.3383660316467,
+    "page_faults": 124580.0,
+    "socket1_fraction": 0.9
+  },
+  {
+    "second": 72,
+    "http_p99_ms": 1100.8601784706116,
+    "page_faults": 140035.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 73,
+    "http_p99_ms": 1101.473307609558,
+    "page_faults": 145882.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 74,
+    "http_p99_ms": 1027.4518942832947,
+    "page_faults": 131933.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 75,
+    "http_p99_ms": 918.7877488136292,
+    "page_faults": 130566.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 76,
+    "http_p99_ms": 724.997296333313,
+    "page_faults": 122914.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 77,
+    "http_p99_ms": 549.855785369873,
+    "page_faults": 122043.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 78,
+    "http_p99_ms": 272.67686128616333,
+    "page_faults": 82406.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 79,
+    "http_p99_ms": 72.41384744644165,
+    "page_faults": 130104.0,
+    "socket1_fraction": 0.9
+  },
+  {
+    "second": 80,
+    "http_p99_ms": 89.11236524581909,
+    "page_faults": 126660.0,
+    "socket1_fraction": 0.3
+  },
+  {
+    "second": 81,
+    "http_p99_ms": 79.02313232421875,
+    "page_faults": 124996.0,
+    "socket1_fraction": 0.9
+  },
+  {
+    "second": 82,
+    "http_p99_ms": 118.88094902038574,
+    "page_faults": 149270.0,
+    "socket1_fraction": 0.6
+  },
+  {
+    "second": 83,
+    "http_p99_ms": 70.21054744720459,
+    "page_faults": 141502.0,
+    "socket1_fraction": 0.8888888888888888
+  },
+  {
+    "second": 84,
+    "http_p99_ms": 59.39872026443481,
+    "page_faults": 122988.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 85,
+    "http_p99_ms": 215.61750173568726,
+    "page_faults": 120526.0,
+    "socket1_fraction": 0.5
+  },
+  {
+    "second": 86,
+    "http_p99_ms": 243.2767367362976,
+    "page_faults": 134270.0,
+    "socket1_fraction": 0.5
+  },
+  {
+    "second": 87,
+    "http_p99_ms": 98.43759059906006,
+    "page_faults": 137243.0,
+    "socket1_fraction": 0.8
+  },
+  {
+    "second": 88,
+    "http_p99_ms": 83.7706446647644,
+    "page_faults": 149927.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 89,
+    "http_p99_ms": 104.31723833084106,
+    "page_faults": 118575.0,
+    "socket1_fraction": 0.8
+  },
+  {
+    "second": 90,
+    "http_p99_ms": 227.06022262573242,
+    "page_faults": 146538.0,
+    "socket1_fraction": 0.4
+  },
+  {
+    "second": 91,
+    "http_p99_ms": 177.53279209136963,
+    "page_faults": 133186.0,
+    "socket1_fraction": 0.9
+  },
+  {
+    "second": 92,
+    "http_p99_ms": 61.96002244949341,
+    "page_faults": 139550.0,
+    "socket1_fraction": 0.8
+  },
+  {
+    "second": 93,
+    "http_p99_ms": 74.1284441947937,
+    "page_faults": 153113.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 94,
+    "http_p99_ms": 69.9464225769043,
+    "page_faults": 159738.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 95,
+    "http_p99_ms": 64.82766389846802,
+    "page_faults": 147117.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 96,
+    "http_p99_ms": 64.59718227386475,
+    "page_faults": 145792.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 97,
+    "http_p99_ms": 232.30393648147583,
+    "page_faults": 162659.0,
+    "socket1_fraction": 0.5
+  },
+  {
+    "second": 98,
+    "http_p99_ms": 166.54590368270874,
+    "page_faults": 153321.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 99,
+    "http_p99_ms": 69.96742963790894,
+    "page_faults": 151767.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 100,
+    "http_p99_ms": 68.11652660369873,
+    "page_faults": 166157.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 101,
+    "http_p99_ms": 152.97940492630005,
+    "page_faults": 139710.0,
+    "socket1_fraction": 0.8
+  },
+  {
+    "second": 102,
+    "http_p99_ms": 307.3942184448242,
+    "page_faults": 170767.0,
+    "socket1_fraction": 0.5
+  },
+  {
+    "second": 103,
+    "http_p99_ms": 236.16888523101807,
+    "page_faults": 150805.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 104,
+    "http_p99_ms": 94.69083070755005,
+    "page_faults": 162406.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 105,
+    "http_p99_ms": 94.97335910797119,
+    "page_faults": 151875.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 106,
+    "http_p99_ms": 68.634512424469,
+    "page_faults": 163970.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 107,
+    "http_p99_ms": 60.87423086166382,
+    "page_faults": 147395.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 108,
+    "http_p99_ms": 205.66438674926758,
+    "page_faults": 178268.0,
+    "socket1_fraction": 0.6
+  },
+  {
+    "second": 109,
+    "http_p99_ms": 119.36962366104126,
+    "page_faults": 150707.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 110,
+    "http_p99_ms": 73.08183193206787,
+    "page_faults": 163100.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 111,
+    "http_p99_ms": 61.72942399978638,
+    "page_faults": 154108.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 112,
+    "http_p99_ms": 63.4929609298706,
+    "page_faults": 160771.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 113,
+    "http_p99_ms": 66.5713906288147,
+    "page_faults": 165293.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 114,
+    "http_p99_ms": 69.86644268035889,
+    "page_faults": 165937.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 115,
+    "http_p99_ms": 61.13133907318115,
+    "page_faults": 164551.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 116,
+    "http_p99_ms": 59.340031147003174,
+    "page_faults": 166395.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 117,
+    "http_p99_ms": 58.62250089645386,
+    "page_faults": 139499.0,
+    "socket1_fraction": 1.0
+  },
+  {
+    "second": 118,
+    "http_p99_ms": 122.97948837280272,
+    "page_faults": 131698.0,
+    "socket1_fraction": 0.8
+  },
+  {
+    "second": 119,
+    "http_p99_ms": 283.80681991577154,
+    "page_faults": 0,
+    "socket1_fraction": 0.4
+  }
+]

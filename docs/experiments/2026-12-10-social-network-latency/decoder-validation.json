@@ -1,0 +1,28 @@
+[
+  {
+    "trial": "fresh2000-r1",
+    "decoder": {
+      "requests": 239500,
+      "responses": 239471,
+      "paired": 239471,
+      "pending": 29,
+      "max_outstanding_per_connection": 5,
+      "mode": "ComposePost FIFO"
+    },
+    "wire_p99_ms_after_10s": 284.8378658294677,
+    "wrk_p99_ms": 284.93
+  },
+  {
+    "trial": "fresh2000-pin-short-r2",
+    "decoder": {
+      "requests": 239678,
+      "responses": 239678,
+      "paired": 239678,
+      "pending": 0,
+      "max_outstanding_per_connection": 1,
+      "mode": "ComposePost FIFO"
+    },
+    "wire_p99_ms_after_10s": 25.234022140502937,
+    "wrk_p99_ms": 25.33
+  }
+]

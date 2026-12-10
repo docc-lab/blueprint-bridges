@@ -1,0 +1,62 @@
+[
+  {
+    "trial": "cross-original-1",
+    "started": "2026-12-10T15:08:24.570201+00:00",
+    "offer_seconds": 45,
+    "completed_rps": 1996.85,
+    "p99_ms": 42.85,
+    "max_ms": 53.57,
+    "non_2xx_3xx": 0,
+    "socket_errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "timeout": 0
+    }
+  },
+  {
+    "trial": "cross-spread-1",
+    "started": "2026-12-10T15:09:31.654945+00:00",
+    "offer_seconds": 45,
+    "completed_rps": 1993.32,
+    "p99_ms": 39.39,
+    "max_ms": 47.46,
+    "non_2xx_3xx": 0,
+    "socket_errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "timeout": 0
+    }
+  },
+  {
+    "trial": "cross-spread-2",
+    "started": "2026-12-10T15:10:38.911037+00:00",
+    "offer_seconds": 45,
+    "completed_rps": 1993.45,
+    "p99_ms": 41.18,
+    "max_ms": 76.35,
+    "non_2xx_3xx": 0,
+    "socket_errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "timeout": 0
+    }
+  },
+  {
+    "trial": "cross-original-2",
+    "started": "2026-12-10T15:11:46.378927+00:00",
+    "offer_seconds": 45,
+    "completed_rps": 1996.74,
+    "p99_ms": 45.25,
+    "max_ms": 53.63,
+    "non_2xx_3xx": 0,
+    "socket_errors": {
+      "connect": 0,
+      "read": 0,
+      "write": 0,
+      "timeout": 0
+    }
+  }
+]

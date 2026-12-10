@@ -6,8 +6,8 @@ Inputs (<root>/diag): node-0.pcap (load generator side: wrk2 <-> wrk2api, port 2
 port 2000 in, gRPC 12345 out), sampler-node-N.txt.gz (spikediag_sampler.sh), pods-all.json; plus the runner's
 rate-*/result.json.
 
-1. HTTP request/response pairs from each capture (HTTP/1.1, one outstanding request per wrk2 connection): request =
-   first new client data segment while the connection is idle, response = first new server data segment after it.
+1. ComposePost HTTP request/response pairs from each capture, including pipelined requests, decoded FIFO by
+   spikediag_http_fifo. Unsupported response framing or unresolved TCP gaps fail explicitly.
 2. STALLS: requests whose latency at node-0 exceeds --slow-ms, grouped into episodes (gaps < 1 s). For each episode:
    onset (first slow request sent), release (when their responses arrive: if they all wait on one thing, they are
    released together), the node-7 view of the same requests (same 4-tuple), gRPC streams wrk2api -> composepost in the
@@ -92,9 +92,15 @@ def ip(b):
 
 
 def analyse_pcap(path, http_port=2000, grpc_port=12345):
-    """HTTP pairs keyed by 4-tuple, gRPC stream pairs, retransmissions, zero windows and SYNs."""
+    """ComposePost HTTP pairs, gRPC streams, retransmissions, zero windows and SYNs.
+
+    Port 2000 uses the strict FIFO decoder. Other explicitly selected ports retain
+    the historical first-response approximation (used for Redis diagnostics), which
+    is not a protocol-aware transaction latency measurement.
+    """
     flows = {}
     http = collections.defaultdict(list)       # (client ip, client port, server ip) -> [(t_req, t_resp)]
+    http_sequences = collections.defaultdict(list)
     outstanding = {}
     grpc_req, grpc_resp = {}, {}               # (conn, stream id) -> first HEADERS time
     syns, rsts = [], []
@@ -126,11 +132,11 @@ def analyse_pcap(path, http_port=2000, grpc_port=12345):
                 fl.sent.append((rel, ts))
         if not new:
             continue
-        if dport == http_port:                 # client -> wrk2api
+        if dport == http_port and http_port != 2000:
             conn = (bytes(src), sport, bytes(dst))
             if conn not in outstanding:
                 outstanding[conn] = ts
-        elif sport == http_port:               # wrk2api -> client
+        elif sport == http_port and http_port != 2000:
             conn = (bytes(dst), dport, bytes(src))
             t0 = outstanding.pop(conn, None)
             if t0 is not None:
@@ -143,12 +149,21 @@ def analyse_pcap(path, http_port=2000, grpc_port=12345):
                     grpc_req.setdefault(((bytes(src), sport), sid), ts)
                 else:
                     grpc_resp.setdefault(((bytes(dst), dport), sid), ts)
+    http_parser = {'mode': 'first-response approximation; pipelining unsupported'}
+    if http_port == 2000:
+        from spikediag_http_fifo import analyse
+        pairs, http_parser = analyse(path, with_connections=True, with_sequences=True)
+        http_parser['mode'] = 'ComposePost FIFO'
+        for sent, received, earliest, conn, sequence in pairs:
+            http[conn].append((sent, received))
+            http_sequences[conn].append(sequence)
     grpc = sorted((t0, grpc_resp[k]) for k, t0 in grpc_req.items() if k in grpc_resp and grpc_resp[k] >= t0)
     unanswered = sorted(t0 for k, t0 in grpc_req.items() if k not in grpc_resp)
     retrans = sorted((t, ip(k[0]), k[1], ip(k[2]), k[3], rel, plen, delay_ms)
                      for k, fl in flows.items() for t, rel, plen, delay_ms in fl.retrans)
     zero = sorted((t, ip(k[0]), k[1], ip(k[2]), k[3]) for k, fl in flows.items() for t in fl.zero_windows)
-    return {'packets': count, 'http': http, 'grpc': grpc, 'grpc_unanswered': unanswered, 'retrans': retrans,
+    return {'packets': count, 'http': http, 'http_parser': http_parser, 'http_sequences': http_sequences,
+            'grpc': grpc, 'grpc_unanswered': unanswered, 'retrans': retrans,
             'zero_windows': zero, 'syns': sorted(syns), 'rsts': sorted(rsts)}
 
 
@@ -297,6 +312,16 @@ def fmt_t(t):
     return datetime.utcfromtimestamp(t).strftime('%H:%M:%S.%f')[:-3]
 
 
+def match_http_captures(client, server):
+    """Match a request across interfaces by connection and TCP sequence, not time proximity."""
+    pairs = []
+    for conn, requests in client['http'].items():
+        other = dict(zip(server['http_sequences'].get(conn, []), server['http'].get(conn, []))) if server else {}
+        for sequence, (sent, received) in zip(client['http_sequences'][conn], requests):
+            pairs.append((sent, received, conn, other.get(sequence)))
+    return sorted(pairs)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root', type=Path)
@@ -334,23 +359,16 @@ def main():
             print(f'   node-{n} capture: {caps[n]["packets"]:,} TCP packets, {sum(len(v) for v in caps[n]["http"].values()):,} '
                   f'HTTP pairs, {len(caps[n]["grpc"]):,} gRPC stream pairs, {len(caps[n]["retrans"])} retransmitted segments; '
                   + ' / '.join(l for l in dropped if 'dropped' in l))
+            print(f'   HTTP decoder: {json.dumps(caps[n]["http_parser"], sort_keys=True)}')
     samp = {}
     for f in sorted(diag.glob('sampler-node-*.txt.gz')):
         node = f.name[len('sampler-'):-len('.txt.gz')]
         samp[node] = deltas(sampler(f))
     print(f'   samplers: {len(samp)} nodes, {sum(len(v) for v in samp.values()):,} intervals')
 
-    # every HTTP pair seen at node-0, with the node-7 times of the same request (same 4-tuple, same order)
+    # Match TCP sequence numbers so pipelining or a missing capture prefix cannot shift the pairing.
     c0, c7 = caps.get(0), caps.get(7)
-    pairs = []
-    for conn, lst in c0['http'].items():
-        other = c7['http'].get(conn, []) if c7 else []
-        starts7 = [p[0] for p in other]
-        for t_req, t_resp in lst:
-            j = bisect.bisect_left(starts7, t_req - 0.05)
-            m = other[j] if j < len(other) and abs(other[j][0] - t_req) < 2 else None
-            pairs.append((t_req, t_resp, conn, m))
-    pairs.sort()
+    pairs = match_http_captures(c0, c7)
     eps = episodes(pairs, a.slow_ms / 1e3)
     if not a.all:
         eps = [ep for ep in eps if (point_of(ep[0][0])[0] or '').startswith(('rate-', 'probe-'))]
@@ -447,7 +465,8 @@ def main():
         print()
     # baseline: how often do retransmissions etc. happen outside episodes?
     if a.json:
-        a.json.write_text(json.dumps({'root': str(a.root), 'slow_ms': a.slow_ms, 'episodes': report}, indent=1, default=str))
+        a.json.write_text(json.dumps({'root': str(a.root), 'slow_ms': a.slow_ms, 'episodes': report,
+                                     'http_parsers': {n: c['http_parser'] for n, c in caps.items()}}, indent=1, default=str))
 
 
 if __name__ == '__main__':

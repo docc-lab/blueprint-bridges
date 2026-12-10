@@ -28,3 +28,36 @@ fast as it could; it now falls back to the fixed rate.
 git -C ../DeathStarBench apply "$PWD/utils/wrk2/pareto.patch"
 make -C ../DeathStarBench/wrk2
 ```
+
+## Optional connection-start spacing experiment
+
+This DeathStarBench fork starts a thread's connections 1 ms apart. Each connection
+then follows its own fixed request period, so a constant aggregate rate can still
+have substantial bursts over short intervals.
+
+`stagger-starts.patch` adds an opt-in experiment: when
+`WRK_STAGGER_CONNECTIONS` is present in the environment, each thread spreads its
+connection starts across its request period. Apply it after the existing burst
+patch and rebuild in a separate copy:
+
+```sh
+stagger_dir=$(mktemp -d /tmp/wrk2-stagger.XXXXXX)
+cp -a ../DeathStarBench/wrk2/. "$stagger_dir/"
+patch -d "$stagger_dir" -p2 < utils/wrk2/stagger-starts.patch
+make -C "$stagger_dir"
+RANDOM_SEED=1001 WRK_STAGGER_CONNECTIONS=1 "$stagger_dir/wrk" -t 20 -c 200 -d 120s -r -L \
+  -s examples/dsb_sn/scripts/compose-post.lua http://10.10.1.1:23229 -R 2000
+```
+
+Unset the variable to use the original starts; any value, including `0`, enables
+the experiment. This changes the arrival pattern, so record the choice along with
+the binary hash, connections, threads, rate and workload seed. The December 2026
+investigation did **not** establish this change as a standalone cure for latency
+spikes: a repeat with the original starts was also fast, and a repeat with spread
+starts was slow during Redis NUMA migration.
+
+This fork pipelines HTTP requests and records latency from actual send to response
+(`src/wrk.c`, `socket_writeable` and `response_complete`). Do not assume the
+coordinated-omission semantics of a different wrk2 implementation. For the tested
+Social Network ComposePost response framing, `utils/spikediag_http_fifo.py` pairs
+pipelined requests correctly and rejects unsupported captures explicitly.

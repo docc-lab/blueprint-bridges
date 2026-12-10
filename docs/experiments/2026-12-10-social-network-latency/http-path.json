@@ -1,0 +1,11 @@
+{
+  "paired_at_both_ends": 239471,
+  "network_plus_kernel_delta_ms": {
+    "0": 0.0438690185546875,
+    "50": 0.06699562072753906,
+    "99": 0.15344619750976007,
+    "100": 4.127025604248047
+  },
+  "slow_http_requests": 21374,
+  "slow_request_inside_fraction": 0.9996377511320734
+}

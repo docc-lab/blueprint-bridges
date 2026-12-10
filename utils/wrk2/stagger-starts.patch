@@ -1,0 +1,13 @@
+--- a/wrk2/src/wrk.c
++++ b/wrk2/src/wrk.c
+@@ -466,5 +466,9 @@
+         c->sent       = 0;
+         //Stagger connects 1 msec apart within thread
+         uint64_t id = thread->tid * thread->connections + i;
+-        aeCreateTimeEvent(loop, i, delayed_initial_connect, c, NULL);
++        // Diagnostic-only option: spread each thread's connections across its
++        // complete request period, rather than connecting all of them 1 ms apart.
++        uint64_t initial_delay = getenv("WRK_STAGGER_CONNECTIONS")
++            ? (uint64_t)((i * 1000.0) / thread->throughput) : i;
++        aeCreateTimeEvent(loop, initial_delay, delayed_initial_connect, c, NULL);
+     }

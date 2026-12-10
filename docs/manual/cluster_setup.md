@@ -153,6 +153,13 @@ The setting does not survive a reboot: run `pin --all` again after any node rest
 `utils/pin-cpu-22ghz.sh persist` installs a systemd unit that re-applies it at boot, on the node
 where you run it.
 
+Frequency pinning does not bind processes to cores or NUMA nodes. The deployment
+placement files select Kubernetes nodes and CPU quotas; they also do not establish
+CPU affinity. On multi-socket machines, record and control process placement before
+seeding performance experiments. The
+[Social Network latency investigation](../experiments/2026-12-10-social-network-latency.md)
+documents Redis migration between sockets and the tested startup-affinity control.
+
 ## Securing the registry
 
 The registry has no authentication, and a NodePort service listens on every address of every node.
