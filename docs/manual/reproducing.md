@@ -141,8 +141,10 @@ Options:
   so add it to the first variant you run.
 * `--rates 1600,2400,3200` measures selected loads only.
 * `--resume` continues an interrupted sweep; see [Interruptions](#interruptions).
-* `--skip-build` reuses the images of an earlier build of the same variant. The manifests are still
-  regenerated from the current checkout, which takes a few minutes instead of a full image build.
+* `--skip-build` reuses the images of an earlier build of the same variant: the newest image tag
+  under which all of the variant's images are on this machine and in the registry (checked before
+  anything else; the run stops if there is none). The manifests are regenerated from the current
+  checkout with that tag, which takes a few minutes instead of a full image build.
 * `--arrivals fixed` uses wrk2's fixed schedule instead of Poisson arrivals; see
   [The fixed-interval sweep](#the-fixed-interval-sweep).
 * `--install-tools` installs `perf` and `tcpdump` on every node.
@@ -447,6 +449,8 @@ are kept. To continue:
 | Pods stay Pending, `Insufficient cpu` in `<point>/deploy-failure/events.txt` | A workload started after the build holds CPU on that node, so the plan no longer fits. `kubectl describe node <node>` lists every pod on it with its request; stop the newcomer and `--resume`. |
 | `no passwordless SSH + sudo to node-N` | Set up SSH keys from `node-0` to the workers and passwordless sudo there. |
 | `storage mode is off` | Setup was run with `--storage off`. Rerun `utils/setup_environment.sh --storage ssd` on a cluster with SSDs. |
+| `--skip-build: nothing to reuse` | No earlier build of this variant has all its images on this machine and in the registry. Run without `--skip-build`. |
+| `<image>: not on this machine, or not pushed` (in `logs/prepare.log`) | The build names an image that was never built or pushed. Rebuild without `--skip-build`. |
 | `build failed` | See `logs/build.log`. If the collector image is missing from the registry (a fresh cluster), rerun with `--build-collector`. |
 | SSD preflight: less than 10 GiB free | Elasticsearch leaves 5–7 GB per traced point on `node-9`. Old data is archived automatically at every deploy. If the SSD is still full, other data is using it. |
 | `rollout status ... timed out`, `deploy failed` | A pod did not become ready. Its logs and description, and every pod's status and the events, are in the point's `deploy-failure/` directory. On another cluster, a slow Elasticsearch start is the usual cause; adapted builds wait up to 20 minutes for it. |

@@ -156,6 +156,42 @@ if [ "$STORAGE" != ssd ]; then
   echo "   NOTE: storage off: databases are not on verified SSDs; latency can differ a lot from SSD runs"
 fi
 command -v wrk >/dev/null || die "wrk not installed (utils/setup_environment.sh builds it)"
+REUSE_TAG=""
+if [ "$SKIP_BUILD" = 1 ] && [ "$RESUME" = 0 ]; then
+  # --skip-build reuses an earlier build's images: the newest tag under which every image of this
+  # variant (as its earlier build's manifests name them) is on this machine and in the registry.
+  # Without it, the regenerated manifests would name a new tag that was never built.
+  REUSE_TAG=$(python3 - "$VARIANT_FILE" "examples/dsb_sn/$BUILD/k8s" "$REGISTRY" <<'PY'
+import collections, json, subprocess, sys, yaml
+from pathlib import Path
+variant_file, k8s, registry = sys.argv[1:]
+suffix = f"-{json.load(open(variant_file))['variant']}-ctr"
+repos = set()
+for path in Path(k8s).glob('*.yaml'):
+    for doc in yaml.safe_load_all(path.read_text()):
+        for c in (doc or {}).get('spec', {}).get('template', {}).get('spec', {}).get('containers', []):
+            repo = c['image'].split('@')[0].rsplit(':', 1)[0]
+            if repo.startswith(registry + '/') and repo.endswith(suffix):
+                repos.add(repo)
+if not repos:
+    sys.exit(f'  no earlier build of this variant in {k8s} to reuse')
+local = collections.defaultdict(set)
+for row in subprocess.check_output(['docker', 'images', '--format', '{{.Repository}} {{.Tag}}'], text=True).splitlines():
+    repo, tag = row.split()
+    if repo in repos:
+        local[tag].add(repo)
+for tag in sorted((t for t, have in local.items() if have == repos), reverse=True):
+    info = json.loads(subprocess.check_output(['docker', 'image', 'inspect', *(f'{r}:{tag}' for r in sorted(repos))]))
+    if all(any(d.startswith(registry + '/') for d in i.get('RepoDigests', [])) for i in info):
+        print(tag)
+        sys.exit()
+missing = {t: sorted(r.rsplit('/', 1)[1] for r in repos - have) for t, have in local.items()}
+sys.exit(f'  no tag has all {len(repos)} images of this variant on this machine and in the registry'
+         + (f' (closest: {max(missing, key=lambda t: len(local[t]))}, missing {missing[max(missing, key=lambda t: len(local[t]))]})' if missing else ''))
+PY
+) || die "--skip-build: nothing to reuse (above); run without --skip-build to build the images"
+  echo "   reusing the images tagged $REUSE_TAG"
+fi
 if [ -e "$ROOT" ] && [ "$RESUME" = 0 ]; then
   # An attempt that stopped before measuring anything (a failed check, rehearsal, build or first
   # deployment) is repeated in the same directory; its point directories are moved, not deleted,
@@ -240,7 +276,7 @@ if [ "$RESUME" = 0 ]; then
   REUSE=(); [ "$SKIP_BUILD" = 1 ] && REUSE=(--skip-build)
   say "building $KIND with the paper settings${ADAPT:+, fitted to this cluster}${REUSE:+, reusing its images} (no deployment yet)"
   mkdir -p "$ROOT/logs"
-  utils/build_deploy_dsb.sh -s "docker_${KIND}_es_bd" -n "$NAME" --extra repro --paper "${ADAPT[@]}" "${REUSE[@]}" "${COLLECTOR[@]}" > "$ROOT/logs/build.log" 2>&1 \
+  IMAGE_TAG=${REUSE_TAG:-${IMAGE_TAG:-}} utils/build_deploy_dsb.sh -s "docker_${KIND}_es_bd" -n "$NAME" --extra repro --paper "${ADAPT[@]}" "${REUSE[@]}" "${COLLECTOR[@]}" > "$ROOT/logs/build.log" 2>&1 \
     || die "build failed; see $ROOT/logs/build.log"
 fi
 [ -d "examples/dsb_sn/$BUILD/k8s" ] || die "no build at examples/dsb_sn/$BUILD"

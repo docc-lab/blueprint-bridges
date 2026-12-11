@@ -132,8 +132,13 @@ def prepare():
             for c in pod['spec']['containers']:
                 tag = c['image']
                 if tag not in images:
-                    info = json.loads(run(['docker', 'image', 'inspect', tag], capture_output=True, text=True).stdout)[0]
-                    images[tag] = next(d for d in info['RepoDigests'] if d.startswith(REGISTRY + '/'))
+                    found = subprocess.run(['docker', 'image', 'inspect', tag], capture_output=True, text=True)
+                    digests = [d for i in (json.loads(found.stdout) if found.returncode == 0 else [])
+                               for d in i.get('RepoDigests', []) if d.startswith(REGISTRY + '/')]
+                    if not digests:
+                        sys.exit(f'{tag}: not on this machine, or not pushed to the registry {REGISTRY}. The build '
+                                 f'{SPEC["build"]} names it; rebuild without --skip-build.')
+                    images[tag] = digests[0]
                 c['image'] = images[tag]
                 c['imagePullPolicy'] = 'IfNotPresent'
                 if '-service-' in name:
