@@ -31,6 +31,20 @@ NS = 'dsb-ssd-ramp'
 SPEC = json.loads((ROOT / 'state/variant.json').read_text()) if (ROOT / 'state/variant.json').exists() else \
     {'kind': 'nt', 'variant': 'nt-es-bddiag1210', 'build': 'build_numadefault20261210'}
 VARIANT = SPEC['variant']
+
+# The cluster: the reference one (ten CloudLab c220g5 nodes) unless state/variant.json describes
+# another (reproduce.sh --any-cluster). Nodes are referred to by their index in NODES; 0 is the head.
+CLUSTER = SPEC.get('cluster', {})
+NODES = CLUSTER.get('nodes', [f'node-{i}' for i in range(10)])
+HEAD_IP = CLUSTER.get('head_ip', '10.10.1.1')
+REGISTRY = CLUSTER.get('registry', '10.10.1.1:30000')
+CAPTURE_INTERFACE = CLUSTER.get('capture_interface', 'vxlan.calico')
+COLLECTOR_NODES = CLUSTER.get('collector_nodes', [f'node-{i}' for i in range(1, 9)])
+ADAPTED = bool(CLUSTER)   # placement and trace-store sizes come from the build (--paper --adapt)
+
+
+def node_index(name):
+    return NODES.index(name)
 CASE = dict(namespace=NS, variant=VARIANT, app='snbd', kind='nt', name='nt', sample_ratio=1.0)
 MANIFEST = Path(os.environ.get('SPIKEDIAG_MANIFEST', ROOT / 'manifest'))
 REMOTE = '/run/blueprint-ssd-ramp'
@@ -54,7 +68,7 @@ def run(argv, **kwargs):
 
 
 def ssh(node, command, **kwargs):
-    return run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', f'node-{node}', command],
+    return run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', NODES[node], command],
                capture_output=True, text=True, timeout=kwargs.pop('timeout', 90), **kwargs).stdout
 
 
@@ -86,14 +100,15 @@ def prepare():
                 tag = c['image']
                 if tag not in images:
                     info = json.loads(run(['docker', 'image', 'inspect', tag], capture_output=True, text=True).stdout)[0]
-                    images[tag] = next(d for d in info['RepoDigests'] if d.startswith('10.10.1.1:30000/'))
+                    images[tag] = next(d for d in info['RepoDigests'] if d.startswith(REGISTRY + '/'))
                 c['image'] = images[tag]
                 c['imagePullPolicy'] = 'IfNotPresent'
                 if '-service-' in name:
                     env = {e['name']: e for e in c.get('env', [])}
                     env.update({k: {'name': k, 'value': v} for k, v in
                                 {'GOGC': 'off', 'GOMEMLIMIT': '1GiB', 'GODEBUG': 'gctrace=1',
-                                 'GOMAXPROCS': '8', 'GC_INTERVAL_SEC': '0'}.items()})
+                                 'GOMAXPROCS': '8', 'GC_INTERVAL_SEC': '0'}.items()
+                                if not (ADAPTED and k == 'GOMAXPROCS')})   # adapted: the build's, from the fitted CPU
                     c['env'] = list(env.values())
         elif doc['kind'] == 'Service' and name.startswith('wrk2api-'):
             doc['spec']['type'] = 'NodePort'
@@ -146,7 +161,7 @@ def verify_ssd_storage(directory):
     for pod in pods()['items']:
         if '-db-' not in pod['metadata']['name']:
             continue
-        node = int(pod['spec']['nodeName'].split('-')[-1])
+        node = node_index(pod['spec']['nodeName'])
         volume = next(v for v in pod['spec']['volumes'] if v['name'] == 'data')
         path = volume['hostPath']['path']
         source = ssh(node, 'sudo findmnt -T ' + shlex.quote(path) + ' -n -o SOURCE').strip()
@@ -180,7 +195,7 @@ def deploy(label, redis_save, redis_cpu=None):
     benchmark_storage.verify(MANIFEST, NS, directory / 'storage-verification.json')
     if redis_cpu is not None:
         p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
-        node = int(p['spec']['nodeName'].split('-')[-1])
+        node = node_index(p['spec']['nodeName'])
         uid = p['metadata']['uid'].replace('-', '_')
         group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
         pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
@@ -192,7 +207,7 @@ def deploy(label, redis_save, redis_cpu=None):
     status(stage='seed', phase=label)
     with (directory / 'seed.log').open('w') as log:
         run([sys.executable, REPO / 'examples/dsb_sn/scripts/init_social_graph.py', '--graph', 'socfb-Reed98',
-             '--ip', '10.10.1.1', '--port', '23231'], cwd=REPO / 'examples/dsb_sn/scripts', stdout=log, stderr=subprocess.STDOUT)
+             '--ip', HEAD_IP, '--port', '23231'], cwd=REPO / 'examples/dsb_sn/scripts', stdout=log, stderr=subprocess.STDOUT)
     result = run_wrk(directory / 'settle', 100, 30, 1001, connections=20, app='snbd')
     assert result['non_2xx_3xx'] == 0 and not any(result['socket_errors'].values()), result
     status(stage='prefill', phase=label)
@@ -205,7 +220,7 @@ def start_samplers(label):
     def start(node):
         ssh(node, f'sudo install -d -o {getpass.getuser()} -g {grp.getgrgid(os.getgid()).gr_name} {REMOTE}')
         for name in ('spikediag_sampler.sh', 'spikediag_fastcg.py'):
-            run(['scp', '-q', ROOT / 'state' / name, f'node-{node}:{REMOTE}/{name}'])
+            run(['scp', '-q', ROOT / 'state' / name, f'{NODES[node]}:{REMOTE}/{name}'])
         # Each run writes separate logs. Only our PID files are used when stopping.
         script = f'''rm -f /run/blueprint-ssd-ramp/stop
 nohup sudo -n bash {REMOTE}/spikediag_sampler.sh 600 1 >{REMOTE}/sampler.stderr 2>&1 < /dev/null &
@@ -215,14 +230,14 @@ echo $! > {REMOTE}/fastcg.pid
 '''
         ssh(node, script)
         return node
-    list(ThreadPoolExecutor(max_workers=10).map(start, range(10)))
+    list(ThreadPoolExecutor(max_workers=len(NODES)).map(start, range(len(NODES))))
     p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
-    node = int(p['spec']['nodeName'].split('-')[-1])
+    node = node_index(p['spec']['nodeName'])
     uid = p['metadata']['uid'].replace('-', '_')
     group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
     pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
     assert pid.isdigit(), pid
-    run(['scp', '-q', ROOT / 'state/redis_cpu_sampler.py', f'node-{node}:{REMOTE}/redis_cpu_sampler.py'])
+    run(['scp', '-q', ROOT / 'state/redis_cpu_sampler.py', f'{NODES[node]}:{REMOTE}/redis_cpu_sampler.py'])
     ssh(node, f'nohup sudo -n python3 {REMOTE}/redis_cpu_sampler.py {pid} > {REMOTE}/redis-cpu.txt 2>&1 < /dev/null &')
     perf_start = ssh(node, f'''date +%s.%N
 nohup sudo -n timeout -s INT 300 perf stat -x, -I 1000 -e task-clock,cycles,instructions,cache-references,cache-misses,context-switches,cpu-migrations,page-faults -t {pid} > {REMOTE}/redis-perf.stdout 2> {REMOTE}/redis-perf.csv < /dev/null &
@@ -233,7 +248,7 @@ nohup sudo -n timeout -s INT 300 perf record --clockid CLOCK_MONOTONIC -e migrat
 echo $! > {REMOTE}/redis-migrate.pid''').split()
     write(ROOT / label / 'redis-migrate-start.json', {'epoch':float(migrate_anchor[0]), 'monotonic':float(migrate_anchor[1]), 'sample_period':100})
     write(ROOT / label / 'redis-process.json', {'node': node, 'pid': int(pid), 'pod': p['metadata']['name']})
-    write(ROOT / label / 'samplers-start.json', {'at': now(), 'nodes': list(range(10)),
+    write(ROOT / label / 'samplers-start.json', {'at': now(), 'nodes': list(range(len(NODES))),
                                                'kernel_interval_s': 1.0, 'cgroup_interval_s': 0.1})
 
 
@@ -245,9 +260,9 @@ def stop_samplers(label):
         time.sleep(1)
         for name, remote in [('sampler', '/run/blueprint-ssd-ramp/sampler.txt'), ('fastcg', '/run/blueprint-ssd-ramp/fastcg.txt')]:
             with (dest / f'{name}-node-{node}.txt.gz').open('wb') as out:
-                run(['ssh', f'node-{node}', f'sudo gzip -c {remote}'], stdout=out)
+                run(['ssh', NODES[node], f'sudo gzip -c {remote}'], stdout=out)
         (dest / f'sampler-node-{node}.stderr').write_text(ssh(node, f'cat {REMOTE}/sampler.stderr {REMOTE}/fastcg.stderr'))
-    list(ThreadPoolExecutor(max_workers=10).map(stop, range(10)))
+    list(ThreadPoolExecutor(max_workers=len(NODES)).map(stop, range(len(NODES))))
     redis = json.loads((ROOT / label / 'redis-process.json').read_text())
     (dest / 'redis-cpu.txt').write_text(ssh(redis['node'], f'cat {REMOTE}/redis-cpu.txt'))
     ssh(redis['node'], f'python3 - {REMOTE}/redis-perf.pid', input=(ROOT / 'state/stop_perf.py').read_text())
@@ -255,7 +270,7 @@ def stop_samplers(label):
     ssh(redis['node'], f'python3 - {REMOTE}/redis-migrate.pid', input=(ROOT / 'state/stop_perf.py').read_text())
     (dest / 'redis-migrate.stderr').write_text(ssh(redis['node'], f'cat {REMOTE}/redis-migrate.stderr'))
     with (dest / 'redis-migrate.data').open('wb') as out:
-        run(['ssh', f"node-{redis['node']}", f'sudo cat {REMOTE}/redis-migrate.data'], stdout=out)
+        run(['ssh', NODES[redis['node']], f'sudo cat {REMOTE}/redis-migrate.data'], stdout=out)
     (dest / 'redis-migrate.txt').write_text(ssh(redis['node'], f'sudo perf script -i {REMOTE}/redis-migrate.data'))
     write(dest / 'pods-all.json', pods())
 
@@ -263,7 +278,7 @@ def stop_samplers(label):
 def start_captures(label, point, capture_snaplen=None):
     current = pods()
     by_base = {p['metadata']['name'].split('-' + VARIANT)[0]: p for p in current['items']}
-    specs = [(0, 'node-0', 'vxlan.calico', 'tcp port 2000')]
+    specs = [(0, 'node-0', CAPTURE_INTERFACE, 'tcp port 2000')]
     def start(spec):
         node, tag, interface, filt = spec
         remote = f'{REMOTE}/{label}/{point}'
@@ -295,7 +310,7 @@ def stop_captures(captures, directory):
             if not target.exists():
                 target.symlink_to(path)
         else:
-            run(['scp', '-q', f"node-{c['node']}:{remote}/{c['tag']}.pcap", directory / f"{c['tag']}.pcap"])
+            run(['scp', '-q', f"{NODES[c['node']]}:{remote}/{c['tag']}.pcap", directory / f"{c['tag']}.pcap"])
         return log.strip().splitlines()[-3:]
     return list(ThreadPoolExecutor(max_workers=5).map(stop, captures))
 
@@ -321,8 +336,8 @@ def nic_snapshot(path):
             key, sep, value = line.strip().partition(':')
             if sep and value.strip().isdigit():
                 values[key] = int(value)
-        return f'node-{node}', values
-    write(path, {'at': now(), 'nodes': dict(ThreadPoolExecutor(max_workers=10).map(one, range(10)))})
+        return NODES[node], values
+    write(path, {'at': now(), 'nodes': dict(ThreadPoolExecutor(max_workers=len(NODES)).map(one, range(len(NODES))))})
 
 
 def redis_snapshot(directory, tag):
@@ -335,7 +350,7 @@ def redis_snapshot(directory, tag):
     for p in pods()['items']:
         if not p['metadata']['name'].startswith(('hometimeline-service-', 'hometimeline-cache-')):
             continue
-        node = int(p['spec']['nodeName'].split('-')[-1])
+        node = node_index(p['spec']['nodeName'])
         uid = p['metadata']['uid'].replace('-', '_')
         group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
         command = f'p=$(sudo cat {group}/*/cgroup.procs | head -1); sudo cat /proc/$p/net/snmp /proc/$p/net/netstat'

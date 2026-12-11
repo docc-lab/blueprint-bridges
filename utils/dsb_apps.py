@@ -12,12 +12,14 @@ in plan.json and every case.json; absent = 'sn', so existing SN roots behave exa
          = 5 RPCs, 4 levels of span depth (root server span at depth 0, geo/rate servers at 4).
          Recommend is 2 RPCs / depth 2, Reservation 2 / 2, User 1 / 2.
 """
+import os
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DSB_SN = REPO / 'examples/dsb_sn'
 DSB_HOTEL = REPO / 'examples/dsb_hotel'
-NODE0 = '10.10.1.1'
+# The head node's cluster address: where the registry runs (BLUEPRINT_REGISTRY), 10.10.1.1 on CloudLab.
+NODE0 = os.environ.get('BLUEPRINT_REGISTRY', '10.10.1.1:30000').rsplit(':', 1)[0]
 
 # Hotel seeding, counted from the service constructors (examples/dsb_hotel/workflow/
 # hotelreservation/*Service.go, init*DB): 6 fixed hotels + ids 7..80; rate plans only for the

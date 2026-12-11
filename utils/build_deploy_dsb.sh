@@ -88,6 +88,10 @@ BUILD OPTIONS
                        GOMAXPROCS=8; real-work Jaeger/ES tuning; no collector on
                        the trace-store node; Redis snapshots off. Refuses options
                        it sets. See utils/paper_profile.py.
+  --adapt              With --paper: the same settings, but placement and the
+                       collector, Jaeger and Elasticsearch sizes fitted to this
+                       cluster, and storage off allowed. For other clusters; the
+                       results are not comparable with the paper's.
   --cpd <N>            Checkpoint distance, baked into the otelcol image config.
   --cpd-min <N>        Random distance minimum (inclusive; PB/CGPB/SB).
   --cpd-max <N>        Random distance maximum (inclusive; requires --cpd-min).
@@ -213,14 +217,16 @@ fi
 
 # --paper: the December 2026 (arXiv) campaign's settings (utils/paper_profile.py). Its build options are
 # appended here, so they come from one place; options it sets may not also be given by hand.
-PAPER=0
-for a in "$@"; do [ "$a" = --paper ] && PAPER=1; done
+PAPER=0; ADAPT=0
+for a in "$@"; do [ "$a" = --paper ] && PAPER=1; [ "$a" = --adapt ] && ADAPT=1; done
+[ "$ADAPT" = 1 ] && [ "$PAPER" = 0 ] && die "--adapt adapts --paper to this cluster; give --paper too"
+
 if [ "$PAPER" = 1 ]; then
   ARGS=(); PSPEC=""; prev=""
   for a in "$@"; do
     [ "$prev" = -s ] && PSPEC=$a
     case "$a" in
-      --paper) ;;
+      --paper|--adapt) ;;
       --gc|--collector|--anti-affinity|--one-per-node|--wrk2api-deploy|--node-pinning|--no-pin-requests|--cpd|--cpd-min|--cpd-max|--reverse-policy|--reverse-probability|--reverse-truss|--rt-leaf-reject|--soft|--hard|--cp-safety)
         die "--paper sets the placement, collector, GC and tracing options itself; drop $a" ;;
       *) ARGS+=("$a") ;;
@@ -231,6 +237,7 @@ if [ "$PAPER" = 1 ]; then
   # shellcheck disable=SC2206
   set -- "${ARGS[@]}" $POPTS
   echo "=== --paper: December 2026 campaign settings: $POPTS (+ pinned Go runtime, trace-store tuning, Redis snapshots off) ==="
+  [ "$ADAPT" = 1 ] && echo "=== --adapt: placement and sizes fitted to this cluster (not the paper's exact configuration) ==="
 fi
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -269,7 +276,7 @@ done
 [[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "build name may contain only letters, digits, underscores and hyphens"
 [[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout must be positive seconds"
 [[ "$STORAGE" = ssd || "$STORAGE" = off ]] || die "--storage must be ssd or off"
-[ "$PAPER" = 1 ] && [ "$STORAGE" != ssd ] && die "--paper uses verified SSD storage; it cannot be combined with storage off"
+[ "$PAPER" = 1 ] && [ "$ADAPT" = 0 ] && [ "$STORAGE" != ssd ] && die "--paper uses verified SSD storage; it cannot be combined with storage off (--paper --adapt can)"
 [ "$STORAGE" = off ] && echo "NOTE: storage off: databases use the images' default (possibly spinning) disks; latency is not comparable with SSD runs."
 [ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
 python3 -c 'import sys; p=float(sys.argv[1]); assert 0 <= p <= 1' "$RT_LEAF_REJECT" 2>/dev/null || die "--rt-leaf-reject must be a number in [0,1]"
@@ -431,7 +438,7 @@ echo "=== [5] inject Jaeger/otelcol perf env ${GC:+(+gc=$GC)} ==="
 python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} \
   --reverse-truss "$REVERSE_TRUSS" --rt-leaf-reject "$RT_LEAF_REJECT" || die "perf-env injection failed"
 # Collector and Elasticsearch sizes follow the smallest node (unchanged on nodes with >= 8 cores, 16 GiB).
-if [ "$PAPER" = 1 ]; then
+if [ "$PAPER" = 1 ] && [ "$ADAPT" = 0 ]; then
   echo "   --paper: collector and Elasticsearch keep the reference sizes (not fitted to this cluster)"
 else
   python3 "$UTILS/fit_placement.py" manifests "$K8S" || die "sizing for this cluster failed"
@@ -449,13 +456,14 @@ AAFLAG=""; [ "$ANTI" = 1 ] && AAFLAG="--anti-affinity"    # no co-located traced
 if [ -z "$USER_NODEPIN" ]; then
   # Generated placement, fitted to this cluster; an unedited earlier file is refreshed, a hand-edited one kept.
   echo "=== [6] placement (${AAFLAG:-canonical}) for '$VARIANT'${NOREQ:+ (placement-only)} -> $NODEPIN ==="
-  ASWRITTEN=""; [ "$PAPER" = 1 ] && ASWRITTEN="--as-written"   # the paper's placement, never refitted
+  ASWRITTEN=""; [ "$PAPER" = 1 ] && [ "$ADAPT" = 0 ] && ASWRITTEN="--as-written"   # the paper's placement, never refitted
   python3 "$UTILS/gen_node_pinning.py" "$VARIANT" "$NODEPIN" $NOREQ $AAFLAG --refresh $ASWRITTEN || die "pinning generation failed"
 fi
 echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip requests)} ==="
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"
 if [ "$PAPER" = 1 ]; then
-  python3 "$UTILS/paper_profile.py" apply "$K8S" "$NODEPIN" "$SPEC" || die "--paper manifest settings failed"
+  ADAPTFLAG=""; [ "$ADAPT" = 1 ] && ADAPTFLAG="--adapt"
+  python3 "$UTILS/paper_profile.py" apply "$K8S" "$NODEPIN" "$SPEC" $ADAPTFLAG || die "--paper manifest settings failed"
 fi
 
 python3 "$UTILS/deployment_checks.py" prepare "$K8S" || die "readiness probe preparation failed"

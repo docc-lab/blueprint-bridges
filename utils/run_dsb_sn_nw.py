@@ -22,7 +22,7 @@ from prepare_dsb_sn_e2e import REPO, write_json
 import benchmark_storage
 import yaml
 from prepare_dsb_sn_nw import BRIDGES, COLLECTOR_PROFILES, COLLECTOR_RESOURCES, DISCOVERY, GATEWAY, app_gomaxprocs, cpu_count
-from dsb_apps import APPS, app_name, app_of, entry_url  # RetCtx: per-application constants
+from dsb_apps import APPS, NODE0, app_name, app_of, entry_url  # RetCtx: per-application constants
 import dsb_hotel_seed  # RetCtx (2026-10-29): larger hotel dataset seeded before the services start
 from run_dsb_sn_e2e import (now, kube, get_http, snapshot, counter_deltas, run_wrk, teardown, ready, SEED,
                             sample_traces, capture_traces, settle_trace_samples, log_metrics)
@@ -310,7 +310,7 @@ def check_initialized(case, directory):
         with log.open('w') as out:
             # RetCtx (2026-10-30): the seed script of THIS checkout (run_dsb_sn_e2e.SEED), not the main checkout's
             subprocess.run([_sys.executable, str(SEED),
-                            '--ip', '10.10.1.1', '--port', str(app['nodeport']), '--limit', '200'],
+                            '--ip', NODE0, '--port', str(app['nodeport']), '--limit', '200'],
                            cwd=DSB_SOCIALNETWORK, timeout=900, stdout=out, stderr=subprocess.STDOUT, check=True)
         text = log.read_text()
         assert 'Failed:' not in text and re.findall(r'Succeeded:\s*(\d+)', text) == ['962', '37624'], text[-2000:]

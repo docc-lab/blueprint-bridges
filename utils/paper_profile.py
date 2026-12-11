@@ -19,11 +19,17 @@ fitted to other clusters: where they do not fit, the preflight refuses, because 
 not be the paper's configuration. The measurement protocol (a fresh deployment per load point,
 seeding, settle, prefill, warmup, measurement) is the controllers' and is not part of a deploy.
 
+`--adapt` (build_deploy_dsb.sh --paper --adapt) keeps every setting but fits the placement and the
+collector, Jaeger and Elasticsearch sizes to the cluster: Jaeger and Elasticsearch keep the CPU the
+fitted placement gives them and the heap fit_placement sized, instead of the reference 24 + 8 CPUs
+and 4 GB.
+
 Usage:
   paper_profile.py options <spec>              print the build options for a spec
-  paper_profile.py apply <k8s-dir> <pinning> <spec>   apply the manifest settings
+  paper_profile.py apply <k8s-dir> <pinning> <spec> [--adapt]   apply the manifest settings
   paper_profile.py redis <variant>             turn snapshots off in the running caches
 """
+import math
 import re
 import shutil
 import subprocess
@@ -32,6 +38,7 @@ from pathlib import Path
 
 import yaml
 
+import deployment_checks
 from prepare_dsb_sn_nw import REALWORK_STORE, tune_backend
 
 KINDS = ('nt', 'v', 'pb', 'cgpb', 'sb')
@@ -61,7 +68,22 @@ def _env(container, values):
     container['env'] = list(env.values())
 
 
-def apply(directory, pinning, spec):
+def _fitted_store(doc, tuning):
+    """tune_backend, keeping the fitted CPU and Elasticsearch heap already in the manifest."""
+    before = [(c.get('resources'), next((e['value'] for e in c.get('env', []) if e.get('name') == 'ES_JAVA_OPTS'), None))
+              for c in doc['spec']['template']['spec']['containers']]
+    if not tune_backend(doc, tuning):
+        return
+    for container, (resources, heap) in zip(doc['spec']['template']['spec']['containers'], before):
+        if resources and resources.get('requests', {}).get('cpu'):
+            container['resources'] = resources
+            cpus = max(1, math.ceil(deployment_checks.quantity(resources['requests']['cpu'])))
+            _env(container, {'GOMAXPROCS': str(cpus)})
+        if heap:
+            _env(container, {'ES_JAVA_OPTS': heap})
+
+
+def apply(directory, pinning, spec, adapt=False):
     directory = Path(directory)
     excluded_prefixes = ('tracepressure-',) + (
         ('otelcol-', 'jaeger-', 'elasticsearch-') if kind(spec) == 'nt' else ())
@@ -69,7 +91,11 @@ def apply(directory, pinning, spec):
     backend = {'jaeger', 'elasticsearch'}
     trace_nodes = sorted(node for node, services in placement.items()
                          if any(next(iter(s)).split('-')[0] in backend for s in services))
-    service_nodes = sorted(node for node in placement if node not in trace_nodes)
+    # Collectors on every node that runs an application service: the collector Service is
+    # node-local (internalTrafficPolicy: Local), so a service's spans go to its own node's
+    # collector. On the reference cluster that is every node but the trace store's (node-9).
+    service_nodes = sorted(node for node, services in placement.items()
+                           if any(next(iter(s)).split('-')[0] not in backend for s in services))
     excluded = directory.parent / 'k8s-excluded'
     for path in sorted(p for p in directory.glob('*.yaml') if p.name.startswith(excluded_prefixes)):
         # Not deployed in the campaign. Moved aside, not deleted, so the build stays inspectable.
@@ -88,13 +114,22 @@ def apply(directory, pinning, spec):
                 'requiredDuringSchedulingIgnoredDuringExecution': {'nodeSelectorTerms': [{
                     'matchExpressions': [{'key': 'kubernetes.io/hostname', 'operator': 'In',
                                           'values': service_nodes}]}]}}
-        tune_backend(doc, REALWORK_STORE)
+        if adapt:
+            _fitted_store(doc, REALWORK_STORE)
+        else:
+            tune_backend(doc, REALWORK_STORE)
         if '-service-' in name:
             for container in pod['containers']:
                 _env(container, SERVICE_ENV)
+                limit = container.get('resources', {}).get('limits', {}).get('cpu')
+                if adapt and limit:
+                    # GOMAXPROCS follows the fitted CPU limit (8 on the reference cluster), so a
+                    # smaller limit does not turn into CFS throttling.
+                    _env(container, {'GOMAXPROCS': str(max(1, math.ceil(deployment_checks.quantity(limit))))})
         path.write_text(yaml.safe_dump(doc, sort_keys=False))
-    print(f'paper settings applied: collectors on {", ".join(service_nodes)}; '
-          f'trace store on {", ".join(trace_nodes)}; services {SERVICE_ENV}')
+    services = dict(SERVICE_ENV, GOMAXPROCS='from each CPU limit') if adapt else SERVICE_ENV
+    print(f'paper settings applied{" (adapted to this cluster)" if adapt else ""}: collectors on {", ".join(service_nodes)}; '
+          f'trace store on {", ".join(trace_nodes)}; services {services}')
 
 
 def configure_redis(variant, namespace='default'):
@@ -114,8 +149,8 @@ def configure_redis(variant, namespace='default'):
 def main(argv):
     if len(argv) == 2 and argv[0] == 'options':
         print(' '.join(build_options(argv[1])))
-    elif len(argv) == 4 and argv[0] == 'apply':
-        apply(argv[1], argv[2], argv[3])
+    elif len(argv) in (4, 5) and argv[0] == 'apply' and argv[4:] in ([], ['--adapt']):
+        apply(argv[1], argv[2], argv[3], adapt=argv[4:] == ['--adapt'])
     elif len(argv) == 2 and argv[0] == 'redis':
         configure_redis(argv[1])
     else:

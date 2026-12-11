@@ -15,6 +15,9 @@ workload, measurement protocol and stop rules as the original runs, on the same 
 | Redis NUMA default and storage stall | [NUMA report](../experiments/2026-12-10-redis-numa-default.md) | [investigation steps](#the-investigations) |
 | SSD storage default: deploy and lifecycle checks | [SSD report](../experiments/2026-12-10-ssd-default.md) | [investigation steps](#the-investigations) |
 
+Without the reference hardware, any of the load sweeps can run on another cluster with the same
+settings and protocol, fitted to that cluster: see [On another cluster](#on-another-cluster).
+
 The tracing variants:
 
 | Variant | Tracing |
@@ -61,8 +64,12 @@ storage on verified SSDs.
 * **The cluster set up as in [Getting the cluster](#getting-the-cluster),** including SSD
   database storage (the default). Every node needs an SSD; see
   [Check database storage](cluster_setup.md#check-database-storage-before-performance-experiments).
-* **Passwordless SSH and sudo** from `node-0` to `node-1` … `node-9`. The sweep samples CPU,
-  scheduler and Redis counters on the workers.
+* **Passwordless SSH and sudo** from `node-0` to every node, itself included. The sweep samples
+  CPU, scheduler and Redis counters on the workers and captures the load generator's traffic on
+  the head.
+* **`perf` on every worker and `tcpdump` on the head.** `setup_environment.sh` installs neither.
+  Add `--install-tools` to the first run and the script installs both with apt
+  (`linux-tools-$(uname -r)` and `tcpdump`) on every node.
 * **Time:** about 9 minutes per load point, because every point starts from a fresh deployment.
   A variant takes 1.5 to 2 hours (10 to 12 points); all five take 8 to 10 hours.
 * **An otherwise idle cluster.** The sweep owns the Kubernetes namespace `dsb-ssd-ramp` and the
@@ -89,7 +96,7 @@ The script does the following:
 
 1. **Checks** the cluster before changing anything:
    * `node-0` … `node-9` are present and Ready, and the workers have 40 CPUs each;
-   * SSH and sudo reach every worker;
+   * SSH and sudo reach every node, `perf` is on every worker and `tcpdump` on the head;
    * storage is in SSD mode and wrk2 is installed;
    * nothing else is running in `dsb-ssd-ramp`, and the results directory is new.
 2. **Builds** the variant with the paper's settings:
@@ -116,6 +123,9 @@ Options:
 * `--skip-build` reuses an earlier build of the same variant.
 * `--arrivals fixed` uses wrk2's fixed schedule instead of Poisson arrivals; see
   [The fixed-interval sweep](#the-fixed-interval-sweep).
+* `--install-tools` installs `perf` and `tcpdump` on every node.
+* `--any-cluster` runs on a cluster other than the reference one; see
+  [On another cluster](#on-another-cluster).
 
 **Same code as the campaign.** `--paper` builds from the current checkout. Between the commits the
 campaigns ran at and the current one, the code that goes into the images changed only in source
@@ -212,6 +222,51 @@ What to expect from a faithful reproduction:
 To confirm a run used the paper's configuration, check `reproduction.json` (`git_dirty` should be
 false) and the per-point evidence: `storage-verification.json`, `redis-startup-verification.json`,
 `redis-config.json` and, for traced variants, `sdk-discovery.json`.
+
+## On another cluster
+
+On a cluster that is not ten c220g5 nodes, add `--any-cluster`:
+
+```sh
+docs/experiments/2026-12-10-campaign-scripts/reproduce.sh v ~/repro/v --any-cluster --install-tools
+```
+
+Everything that defines the experiment stays the same:
+
+* the build settings: tracing variants, collector, checkpoint distances, reverse trusses, GC;
+* the service runtime settings and the real-work trace-store settings;
+* Redis snapshots off;
+* the protocol at each load point;
+* the stop rules and the results layout.
+
+What adapts to the cluster:
+
+| | Reference cluster | `--any-cluster` |
+|---|---|---|
+| Build | `--paper` | `--paper --adapt` ([what it fits](deploying.md#the-paper-configuration)), build name `<kind>_adapt` |
+| Placement and CPU | as written for ten c220g5 nodes | fitted to the nodes Kubernetes reports, scaled by one common factor, calling services kept apart |
+| Jaeger, Elasticsearch | 24 and 8 CPUs, 4 GB heap | the fitted CPU, heap from the smallest node |
+| Service `GOMAXPROCS` | 8 | each service's CPU limit, rounded up |
+| Nodes | `node-0` … `node-9` | any names and number. The head is the node at the registry's address (`BLUEPRINT_REGISTRY`, default `10.10.1.1`), or this machine; the workers are every other Ready node. |
+| Collectors | `node-1` … `node-8` | every node that runs an application service |
+| Head packet capture | interface `vxlan.calico` | `vxlan.calico` if present, else `any` |
+| Storage | verified SSD, required | SSD if set up, otherwise allowed off with a warning |
+
+Requirements are otherwise the same: the head runs this script with `kubectl`, SSH and sudo reach
+every node, and the cluster runs nothing else. The cluster discovered, and each node's allocatable
+CPU and memory, are recorded in `state/variant.json` and `reproduction.json`.
+
+**Reading the results.** The variants are measured under identical conditions on the same cluster,
+so the comparison between variants holds: overhead at each load and where each one saturates.
+The absolute numbers are this cluster's: latencies, and the load at which the knee and saturation
+come. Smaller nodes, fewer cores per service, and HDDs move all of them, so do not compare them
+with the paper's tables. Start with `--rates` around the expected capacity: on a cluster with much
+less CPU, saturation can come well below 1,600 req/s, the first default point for traced
+variants.
+
+**Status.** The adapted placement and manifests have been checked against a simulated cluster of
+five 8-core workers, including the scheduler preflight; no complete sweep has run on another
+cluster yet. The investigation scripts remain specific to the reference cluster.
 
 ## The fixed-interval sweep
 
@@ -359,7 +414,8 @@ are kept. To continue:
 
 | Message | Cause and fix |
 |---|---|
-| `this is not the reference cluster` | Node names, readiness or CPU counts differ from ten c220g5 nodes. The paper configuration is not adapted to other hardware. |
+| `this is not the reference cluster` | Node names, readiness or CPU counts differ from ten c220g5 nodes. Use `--any-cluster` to run with settings fitted to this cluster. |
+| `perf is missing on node-N`, `tcpdump is missing` | Rerun with `--install-tools`. |
 | `namespace dsb-ssd-ramp has pods` | Another sweep is running. Wait for it; the sweep tears the namespace down at every point. |
 | `no passwordless SSH + sudo to node-N` | Set up SSH keys from `node-0` to the workers and passwordless sudo there. |
 | `storage mode is off` | Setup was run with `--storage off`. Rerun `utils/setup_environment.sh --storage ssd` on a cluster with SSDs. |

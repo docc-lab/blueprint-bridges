@@ -27,7 +27,7 @@ import yaml
 
 from prepare_dsb_sn_e2e import REPO, DSB, write_json
 import benchmark_storage
-from dsb_apps import APPS, app_of, entry_url  # RetCtx: per-application constants
+from dsb_apps import APPS, NODE0, app_of, entry_url  # RetCtx: per-application constants
 
 # DeathStarBench checkout next to this repository, as utils/setup_environment.sh clones it.
 DSB_SOCIALNETWORK = str(Path(os.environ.get('BLUEPRINT_DSB', Path(__file__).resolve().parents[2] / 'DeathStarBench')) / 'socialNetwork')
@@ -395,7 +395,7 @@ def deploy_seed(case, directory, smoke):
     verify_deployment(case, directory, smoke)
     benchmark_storage.verify_documents(documents, namespace, directory / 'storage-verification.json')
     with (directory / 'seed.log').open('w') as log:
-        execute([os.sys.executable, SEED, '--ip', '10.10.1.1', '--port', '23229', '--limit', '200'],
+        execute([os.sys.executable, SEED, '--ip', NODE0, '--port', '23229', '--limit', '200'],
                 cwd=DSB_SOCIALNETWORK, timeout=900,
                 stdout=log, stderr=subprocess.STDOUT)
     output = (directory / 'seed.log').read_text()

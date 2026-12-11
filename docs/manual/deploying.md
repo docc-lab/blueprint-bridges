@@ -38,7 +38,7 @@ everything else:
 |---|---|
 | Application | upstream-matching Social Network (`_es_bd`), Jaeger with Elasticsearch |
 | Placement | anti-affinity, as written for the reference cluster; frontend as a Deployment |
-| Collector | passthrough; not on the node that holds Jaeger and Elasticsearch |
+| Collector | passthrough; on every node that runs an application service (all but the trace store's node) |
 | Bridges (`pb`, `cgpb`, `sb`) | checkpoint distance drawn from 2–6, `inverse_depth` reverse routing, reverse trusses on, leaf rejection 1 |
 | Services | `GOGC=off`, `GOMEMLIMIT=1GiB`, `GOMAXPROCS=8`, 8 CPUs each |
 | Trace store | Jaeger 24 CPUs with bulk-indexing settings, Elasticsearch 8 CPUs and a 4 GB heap |
@@ -47,7 +47,19 @@ everything else:
 
 It refuses options it sets (such as `--cpd` or `--gc`) and `storage off`. It is not fitted to other
 clusters: where the reference sizes do not fit, the preflight stops, because anything else would not
-be the paper's configuration. The settings live in
+be the paper's configuration.
+
+**`--paper --adapt`** keeps every setting in the table but fits it to the cluster, for running the
+paper's configuration elsewhere:
+
+* placement and CPU sizes are fitted as in [Any cluster size](#any-cluster-size);
+* Jaeger and Elasticsearch keep the real-work settings, with the CPU the fitted placement gives
+  them and the heap fitted to the smallest node;
+* each service's `GOMAXPROCS` follows its CPU limit, so a smaller limit does not cause throttling;
+* collectors run on every node that hosts an application service;
+* storage off is allowed.
+
+The results are comparable with each other, not with the paper's numbers. The settings live in
 [`utils/paper_profile.py`](../../utils/paper_profile.py). Applied to the pb build, they produce
 manifests identical to the campaign's, apart from namespace, labels, image digests and NodePort.
 

@@ -48,6 +48,32 @@ class PaperProfileTests(unittest.TestCase):
             self.assertFalse((k8s / 'tracepressure-service-x-ctr.yaml').exists())
             self.assertTrue((Path(tmp) / 'k8s-excluded' / 'tracepressure-service-x-ctr.yaml').exists())
 
+    def test_apply_adapt_keeps_fitted_store_sizes(self):
+        """--adapt applies the real-work Jaeger/ES settings but keeps the CPU and heap fitted to the cluster."""
+        with tempfile.TemporaryDirectory() as tmp:
+            k8s = Path(tmp) / 'k8s'
+            k8s.mkdir()
+            def write(name, env, cpu):
+                size = {'cpu': cpu}
+                doc = {'kind': 'Deployment', 'metadata': {'name': name}, 'spec': {'template': {'metadata': {}, 'spec': {
+                    'containers': [{'name': 'c', 'env': [{'name': k, 'value': v} for k, v in env],
+                                    'resources': {'requests': dict(size), 'limits': dict(size)}}]}}}}
+                (k8s / f'{name}.yaml').write_text(yaml.safe_dump(doc))
+            write('jaeger-x-ctr', [], '2500m')
+            write('elasticsearch-x-ctr', [('ES_JAVA_OPTS', '-Xms1024m -Xmx1024m')], '1')
+            pinning = Path(tmp) / 'pin.yaml'
+            pinning.write_text(yaml.safe_dump({'w1': [{'jaeger-x-ctr': {}}, {'elasticsearch-x-ctr': {}}]}))
+            paper_profile.apply(k8s, pinning, 'docker_v_es_bd', adapt=True)
+            jaeger = yaml.safe_load((k8s / 'jaeger-x-ctr.yaml').read_text())['spec']['template']['spec']['containers'][0]
+            env = {e['name']: e['value'] for e in jaeger['env']}
+            self.assertEqual(jaeger['resources']['limits']['cpu'], '2500m')
+            self.assertEqual(env['GOMAXPROCS'], '3')
+            self.assertEqual(env['ES_BULK_WORKERS'], '10')   # the real-work tuning is still applied
+            es = yaml.safe_load((k8s / 'elasticsearch-x-ctr.yaml').read_text())['spec']['template']['spec']['containers'][0]
+            env = {e['name']: e['value'] for e in es['env']}
+            self.assertEqual(env['ES_JAVA_OPTS'], '-Xms1024m -Xmx1024m')
+            self.assertEqual(es['resources']['requests']['cpu'], '1')
+
 
 if __name__ == '__main__':
     unittest.main()
