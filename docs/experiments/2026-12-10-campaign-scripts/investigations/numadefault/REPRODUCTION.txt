@@ -1,0 +1,56 @@
+Recorded during the campaign. To rerun, follow docs/manual/reproducing.md ("The investigations");
+the copies of the scripts here take their paths from the user and BLUEPRINT_REPO.
+
+Redis NUMA default and storage diagnostics, 10 December 2026
+
+Root: /storage/$USER/numadefault-20261210T1550Z
+Implementation commit: 2006bd4b778e30367bcae5bec093bcc10d9d869c
+Repository: ~/blueprint-bridges
+
+The compact reproduction.tar.gz preserves scripts, generated manifests, runtime
+and storage checks, logs, counters, results, decoded timing arrays and figures.
+Raw packet captures and perf binary traces remain at the original root and are
+excluded from the compact archive. No private uploaded conversation is included.
+
+Extract into a NEW directory. Review the controller's namespace, node aliases,
+repository path, registry, target URL, fixture and deployment constants before
+running it: deploy deletes the prior application in its experiment namespace.
+Do not rerun into the original result directories. These are diagnostic scripts
+for this cluster, not a portable unattended installer.
+
+The original manifest/ directory has the Redis NUMA default, original database
+storage, and identical image digests and application settings to the earlier
+diagnostic campaign. manifest-ssd-r1/ differs only by MongoDB data/config mounts.
+SSD paths are host-specific: nodes 2/3/4/5 use the SSD root filesystem, node 8 the
+SSD /storage filesystem. Use NEW empty paths for a fresh SSD trial. The controller
+verifies all five data paths resolve only to ROTA=0 devices when
+SPIKEDIAG_REQUIRE_SSD=1. It does not repartition or relocate the container runtime.
+
+The final controller captures into /dev/shm/numadefault-dec10. Captures must fit in
+RAM and are copied after the timed workload. Its initial two trials instead wrote
+192-byte packet snapshots to /storage/$USER/numadefault-dec10; their metadata
+preserves that distinction. RAM trials use full captures and 180-second runs.
+
+Example commands from the repo checkout, after adapting a NEW experiment root:
+.venv/bin/python NEW/state/controller.py deploy --label fresh --redis-save off
+.venv/bin/python NEW/state/controller.py measure --label fresh --rates 2000 --seconds 180 --point-warmup 30 --capture-snaplen 0
+.venv/bin/python NEW/state/post.py fresh
+
+For SSD deployment, set SPIKEDIAG_MANIFEST to the absolute adjusted SSD manifest
+directory and SPIKEDIAG_REQUIRE_SSD=1 for deploy and measure. state/ssd_control.py
+records the exact sequence used here. Redis affinity comes from generated
+manifests; no manual taskset adjustment is applied after startup.
+
+The second fresh trial returned 600 HTTP 500s. The strict success-only HTTP
+decoder rejects it. state/analyze.py preserves wrk's latency/errors and analyzes
+independent MongoDB, kernel and application data while explicitly omitting HTTP
+wire timings. Do not interpret the original post.py failure as a missing run or
+discard that data point. state/storage_episode.py plots the MongoDB/disk evidence.
+
+state/compare_defaults.py also reads selected historical controls under
+/storage/$USER/spikediag-20261210T1348Z. Those inputs have their own reproduction
+archive. Per-trial CSV/JSON and published figures are included here for review.
+
+See docs/experiments/2026-12-10-redis-numa-default.md in the repository for results,
+limitations, physical storage inventory and the distinction between a verified
+NUMA policy and remaining end-to-end performance questions.

@@ -44,8 +44,9 @@ wrk -t 4 -c 50 -d 60s -R 500 -L -s examples/dsb_sn/scripts/compose-post.lua http
 
 Hotel Reservation works the same way with `utils/build_deploy_hotel.sh`. Next:
 
-* [Reproducing the paper's results](docs/manual/reproducing.md): one command per tracing variant
-  reruns the December 2026 Social Network load sweeps on the reference cluster.
+* [Reproducing our results](docs/manual/reproducing.md): one command per tracing variant reruns
+  the December 2026 Social Network load sweeps behind the paper; the guide also covers every
+  earlier run.
 
 * [Deploying the benchmark applications](docs/manual/deploying.md): variants, bridge settings,
   placement, storage, teardown and troubleshooting for both deploy scripts.

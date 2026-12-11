@@ -21,6 +21,9 @@ in 200 req/s steps until a stop rule fires.
 Options:
   --rates LIST    Comma-separated offered loads (default: 2000..8000 for nt, 1600..8000 traced,
                   in steps of 200; the sweep stops at saturation anyway)
+  --arrivals fixed   Use wrk2's fixed per-connection schedule for warmup and measurement instead
+                  of Poisson arrivals: the earlier fixed-interval sweep. With nt, the default
+                  rates become that sweep's: 500,1000,1500,2000, then 2200..3200 by 200
   --skip-build    Reuse an earlier build of this variant (examples/dsb_sn/build_<kind>_repro)
   --build-collector  Also build the collector base image; needed once on a fresh cluster
   --resume        Continue an interrupted sweep in an existing results directory
@@ -37,11 +40,12 @@ exit "${1:-0}"
 [ $# -ge 1 ] && { [ "$1" = -h ] || [ "$1" = --help ]; } && usage 0
 [ $# -ge 2 ] || usage 1
 KIND=$1; ROOT=$2; shift 2
-RATES=""; SKIP_BUILD=0; RESUME=0; COLLECTOR=()
+RATES=""; SKIP_BUILD=0; RESUME=0; COLLECTOR=(); ARRIVALS=exp
 while [ $# -gt 0 ]; do
   case "$1" in
     --rates) RATES=$2; shift 2;;
     --skip-build) SKIP_BUILD=1; shift;;
+    --arrivals) ARRIVALS=$2; shift 2;;
     --build-collector) COLLECTOR=(--build-collector); shift;;
     --resume) RESUME=1; shift;;
     -h|--help) usage 0;;
@@ -52,6 +56,10 @@ VARIANT_FILE="$HERE/variants/$KIND.json"
 [ -f "$VARIANT_FILE" ] || die "unknown variant '$KIND' (nt, v, pb, cgpb or sb)"
 CONTROLLER=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['controller'])" "$VARIANT_FILE")
 BUILD=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['build'])" "$VARIANT_FILE")
+case "$ARRIVALS" in exp|fixed) ;; *) die "--arrivals must be exp or fixed";; esac
+if [ -z "$RATES" ] && [ "$ARRIVALS" = fixed ] && [ "$KIND" = nt ]; then
+  RATES=500,1000,1500,2000,2200,2400,2600,2800,3000,3200
+fi
 if [ -z "$RATES" ]; then
   start=1600; [ "$KIND" = nt ] && start=2000
   RATES=$(python3 -c "import sys; print(','.join(map(str, range(int(sys.argv[1]), 8001, 200))))" "$start")
@@ -94,6 +102,10 @@ if [ -e "$ROOT" ] && [ "$RESUME" = 0 ]; then
   die "$ROOT exists; choose a new results directory (or --resume an interrupted sweep there)"
 fi
 [ "$RESUME" = 1 ] && [ ! -d "$ROOT/state" ] && die "--resume: $ROOT has no earlier sweep"
+if [ "$RESUME" = 1 ]; then
+  saved=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('arrivals','exp'))" "$ROOT/state/variant.json")
+  [ "$saved" = "$ARRIVALS" ] || die "--resume: this sweep used --arrivals $saved; repeat its original command"
+fi
 
 if [ "$SKIP_BUILD" = 0 ] && [ "$RESUME" = 0 ]; then
   say "building $KIND with the paper settings (images go to the cluster registry; no deployment yet)"
@@ -110,11 +122,12 @@ if [ "$RESUME" = 0 ]; then
     case "$f" in */__pycache__|*/REPRODUCTION.txt|*/protocol.json|*/variant.json) ;; *) cp "$f" "$ROOT/state/";; esac
   done
   cp "$HERE/$CONTROLLER/protocol.json" "$ROOT/protocol.json"
-  cp "$VARIANT_FILE" "$ROOT/state/variant.json"
-  python3 - "$ROOT" "$KIND" "$RATES" <<'PY'
-import json, subprocess, sys, datetime, getpass
-root, kind, rates = sys.argv[1:]
-json.dump({'reproduction_of': 'December 2026 Social Network load sweeps (arXiv)', 'kind': kind,
+  python3 -c "import json,sys; d=json.load(open(sys.argv[1])); d['arrivals']=sys.argv[2]; json.dump(d, open(sys.argv[3], 'w'), indent=2)" \
+    "$VARIANT_FILE" "$ARRIVALS" "$ROOT/state/variant.json"
+  python3 - "$ROOT" "$KIND" "$RATES" "$ARRIVALS" <<'PY'
+import json, subprocess, sys, datetime
+root, kind, rates, arrivals = sys.argv[1:]
+json.dump({'reproduction_of': 'December 2026 Social Network load sweeps (arXiv)', 'kind': kind, 'arrivals': arrivals,
            'started': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'rates': rates,
            'git_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
            'git_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], text=True).strip()),
@@ -125,7 +138,7 @@ PY
   python3 "$ROOT/state/controller.py" prepare > "$ROOT/logs/prepare.log" 2>&1 || die "prepare failed; see $ROOT/logs/prepare.log"
 fi
 
-say "sweeping $KIND at $RATES (about 9 minutes per point; progress in $ROOT/status.json)"
+say "sweeping $KIND ($ARRIVALS arrivals) at $RATES (about 9 minutes per point; progress in $ROOT/status.json)"
 EXTRA=(); [ "$RESUME" = 1 ] && EXTRA=(--resume)
 # Seeding, settle and prefill use wrk2's fixed schedule, as in the campaign; warmup and measurement
 # pass -D exp explicitly.

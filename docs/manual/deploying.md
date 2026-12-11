@@ -53,7 +53,7 @@ manifests identical to the campaign's, apart from namespace, labels, image diges
 
 A deployment is not a measurement: the sweeps (a fresh deployment per load point, seeding, settle,
 prefill, warmup, measurement and stop rules) are run by the campaign controllers. To rerun them,
-see [Reproducing the paper's results](reproducing.md).
+see [Reproducing our results](reproducing.md).
 
 ## Any cluster size
 

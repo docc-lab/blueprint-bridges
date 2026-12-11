@@ -1,0 +1,8 @@
+{
+  "namespace": "dsb-spikediag",
+  "variant": "nt-es-bddiag1210",
+  "app": "snbd",
+  "kind": "nt",
+  "name": "nt",
+  "sample_ratio": 1.0
+}

@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Reproducible, instrumented Social Network investigation on the December cluster."""
+import argparse
+import getpass
+import grp
+from concurrent.futures import ThreadPoolExecutor
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = Path(os.environ.get('BLUEPRINT_REPO', Path.home() / 'blueprint-bridges'))
+sys.path.insert(0, str(REPO / 'utils'))
+import yaml
+import deployment_checks
+from run_dsb_sn_e2e import run_wrk, kube, now
+from run_dsb_sn_nw import connections_for, app_state, prefill, configure_redis
+
+NS = 'dsb-spikediag'
+# The original campaign's variant and build; a reproduction names its own in state/variant.json.
+SPEC = json.loads((ROOT / 'state/variant.json').read_text()) if (ROOT / 'state/variant.json').exists() else \
+    {'variant': 'nt-es-bddiag1210', 'build': 'build_spikediag20261210'}
+VARIANT = SPEC['variant']
+# Pre-December campaign: wrk2's fixed per-connection schedule, as it ran (now passed explicitly,
+# since run_wrk defaults to Poisson).
+FIXED = {'dist': 'fixed'}
+CASE = dict(namespace=NS, variant=VARIANT, app='snbd', kind='nt', name='nt', sample_ratio=1.0)
+MANIFEST = ROOT / 'manifest'
+REMOTE = f'/storage/{getpass.getuser()}/spikediag-dec10'
+
+
+def write(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2) + '\n')
+
+
+def run(argv, **kwargs):
+    return subprocess.run(list(map(str, argv)), check=True, **kwargs)
+
+
+def ssh(node, command, **kwargs):
+    return run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', f'node-{node}', command],
+               capture_output=True, text=True, timeout=kwargs.pop('timeout', 90), **kwargs).stdout
+
+
+def pods():
+    return json.loads(kube(NS, 'get', 'pods', '-l', f'retctx-e2e={VARIANT}', '-o', 'json'))
+
+
+def status(**values):
+    write(ROOT / 'status.json', dict(at=now(), **values))
+    print(now(), json.dumps(values), flush=True)
+
+
+def prepare():
+    source = REPO / 'examples/dsb_sn' / SPEC['build'] / 'k8s'
+    MANIFEST.mkdir(exist_ok=True)
+    images = {}
+    for path in sorted(source.glob('*.yaml')):
+        doc = yaml.safe_load(path.read_text())
+        name = doc['metadata']['name']
+        if name.startswith(('tracepressure-', 'otelcol-', 'jaeger-', 'elasticsearch-')):
+            continue
+        doc['metadata']['namespace'] = NS
+        doc['metadata'].setdefault('labels', {})['retctx-e2e'] = VARIANT
+        if doc['kind'] == 'Deployment':
+            doc['spec']['strategy'] = {'type': 'Recreate'}
+            pod = doc['spec']['template']
+            pod['metadata'].setdefault('labels', {})['retctx-e2e'] = VARIANT
+            for c in pod['spec']['containers']:
+                tag = c['image']
+                if tag not in images:
+                    info = json.loads(run(['docker', 'image', 'inspect', tag], capture_output=True, text=True).stdout)[0]
+                    images[tag] = next(d for d in info['RepoDigests'] if d.startswith('10.10.1.1:30000/'))
+                c['image'] = images[tag]
+                c['imagePullPolicy'] = 'IfNotPresent'
+                if '-service-' in name:
+                    env = {e['name']: e for e in c.get('env', [])}
+                    env.update({k: {'name': k, 'value': v} for k, v in
+                                {'GOGC': 'off', 'GOMEMLIMIT': '1GiB', 'GODEBUG': 'gctrace=1',
+                                 'GOMAXPROCS': '8', 'GC_INTERVAL_SEC': '0'}.items()})
+                    c['env'] = list(env.values())
+        elif doc['kind'] == 'Service' and name.startswith('wrk2api-'):
+            doc['spec']['type'] = 'NodePort'
+            for p in doc['spec']['ports']:
+                if p['port'] == 2000:
+                    p['nodePort'] = 23229
+        (MANIFEST / path.name).write_text(yaml.safe_dump(doc, sort_keys=False))
+    deployment_checks.preflight(MANIFEST)
+    write(ROOT / 'state/images.json', images)
+    write(ROOT / 'state/case.json', CASE)
+    write(ROOT / 'state/provenance.json', {
+        'git_commit': run(['git', '-C', REPO, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(),
+        'go': run(['go', 'version'], capture_output=True, text=True).stdout.strip(),
+        'app': 'upstream-matching snbounded (uncapped despite historical name)',
+        'tracing': 'disabled; idle collector and trace-store resources omitted',
+        'application_cpu': 8, 'gomaxprocs': 8, 'gogc': 'off', 'gomemlimit': '1GiB',
+        'manifest_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in MANIFEST.glob('*.yaml')},
+    })
+    status(stage='prepared', images=len(images))
+
+
+def deploy(label, redis_save, redis_cpu=None):
+    directory = ROOT / label
+    directory.mkdir(exist_ok=True)
+    status(stage='deploy', phase=label)
+    run(['kubectl', 'apply', '-f', '-'], input=yaml.safe_dump({'apiVersion': 'v1', 'kind': 'Namespace',
+                                                          'metadata': {'name': NS}}), text=True,
+        capture_output=True)
+    run(['kubectl', '-n', NS, 'delete', '-f', MANIFEST, '--ignore-not-found=true', '--wait=true', '--timeout=180s'],
+        capture_output=True, text=True)
+    deadline = time.monotonic() + 180
+    while pods()['items']:
+        if time.monotonic() > deadline:
+            raise RuntimeError('old pods remain')
+        time.sleep(2)
+    run(['kubectl', 'apply', '-f', MANIFEST], capture_output=True, text=True)
+    deployment_checks.wait(MANIFEST, timeout=600, namespace=NS)
+    if redis_cpu is not None:
+        p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
+        node = int(p['spec']['nodeName'].split('-')[-1])
+        uid = p['metadata']['uid'].replace('-', '_')
+        group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
+        pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
+        assert pid.isdigit(), pid
+        applied = ssh(node, f'sudo taskset -pc {int(redis_cpu)} {pid}')
+        write(directory / 'redis-affinity.json', {'node':node, 'pid':int(pid), 'cpu':int(redis_cpu), 'applied':applied})
+    if redis_save != 'default':
+        configure_redis(CASE, directory, '' if redis_save == 'off' else redis_save)
+    status(stage='seed', phase=label)
+    with (directory / 'seed.log').open('w') as log:
+        run([sys.executable, REPO / 'examples/dsb_sn/scripts/init_social_graph.py', '--graph', 'socfb-Reed98',
+             '--ip', '10.10.1.1', '--port', '23229'], cwd=REPO / 'examples/dsb_sn/scripts', stdout=log, stderr=subprocess.STDOUT)
+    result = run_wrk(directory / 'settle', 100, 30, 1001, connections=20, app='snbd', generator=FIXED)
+    assert result['non_2xx_3xx'] == 0 and not any(result['socket_errors'].values()), result
+    status(stage='prefill', phase=label)
+    prefill(CASE, directory, 1001)
+    write(directory / 'pods-start.json', pods())
+    status(stage='ready', phase=label)
+
+
+def start_samplers(label):
+    def start(node):
+        ssh(node, f'sudo install -d -o {getpass.getuser()} -g {grp.getgrgid(os.getgid()).gr_name} {REMOTE}')
+        for name in ('spikediag_sampler.sh', 'spikediag_fastcg.py'):
+            run(['scp', '-q', REPO / 'utils' / name, f'node-{node}:{REMOTE}/{name}'])
+        # Each run writes separate logs. Only our PID files are used when stopping.
+        script = f'''rm -f /var/tmp/spikediag.stop
+nohup sudo -n bash {REMOTE}/spikediag_sampler.sh 10800 0.5 >{REMOTE}/sampler.stderr 2>&1 < /dev/null &
+echo $! > {REMOTE}/sampler.pid
+nohup sudo -n python3 {REMOTE}/spikediag_fastcg.py 10800 0.01 >{REMOTE}/fastcg.stderr 2>&1 < /dev/null &
+echo $! > {REMOTE}/fastcg.pid
+'''
+        ssh(node, script)
+        return node
+    list(ThreadPoolExecutor(max_workers=10).map(start, range(10)))
+    p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
+    node = int(p['spec']['nodeName'].split('-')[-1])
+    uid = p['metadata']['uid'].replace('-', '_')
+    group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
+    pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
+    assert pid.isdigit(), pid
+    run(['scp', '-q', ROOT / 'state/redis_cpu_sampler.py', f'node-{node}:{REMOTE}/redis_cpu_sampler.py'])
+    ssh(node, f'nohup sudo -n python3 {REMOTE}/redis_cpu_sampler.py {pid} > {REMOTE}/redis-cpu.txt 2>&1 < /dev/null &')
+    perf_start = ssh(node, f'''date +%s.%N
+nohup sudo -n timeout -s INT 240 perf stat -x, -I 1000 -e task-clock,cycles,instructions,cache-references,cache-misses,context-switches,cpu-migrations,page-faults -t {pid} > {REMOTE}/redis-perf.stdout 2> {REMOTE}/redis-perf.csv < /dev/null &
+echo $! > {REMOTE}/redis-perf.pid''').strip()
+    write(ROOT / label / 'redis-perf-start.json', {'node':node, 'pid':int(pid), 'epoch':float(perf_start)})
+    migrate_anchor = ssh(node, f'''python3 -c 'import time; print(time.time(), time.monotonic())'
+nohup sudo -n timeout -s INT 240 perf record --clockid CLOCK_MONOTONIC -e migrate:mm_migrate_pages -c 100 -t {pid} -o {REMOTE}/redis-migrate.data > {REMOTE}/redis-migrate.stdout 2> {REMOTE}/redis-migrate.stderr < /dev/null &
+echo $! > {REMOTE}/redis-migrate.pid''').split()
+    write(ROOT / label / 'redis-migrate-start.json', {'epoch':float(migrate_anchor[0]), 'monotonic':float(migrate_anchor[1]), 'sample_period':100})
+    write(ROOT / label / 'redis-process.json', {'node': node, 'pid': int(pid), 'pod': p['metadata']['name']})
+    write(ROOT / label / 'samplers-start.json', {'at': now(), 'nodes': list(range(10)),
+                                               'kernel_interval_s': 0.5, 'cgroup_interval_s': 0.01})
+
+
+def stop_samplers(label):
+    dest = ROOT / label / 'diag'
+    dest.mkdir(exist_ok=True)
+    def stop(node):
+        ssh(node, 'sudo touch /var/tmp/spikediag.stop')
+        time.sleep(1)
+        for name, remote in [('sampler', '/var/tmp/spikediag.txt'), ('fastcg', '/var/tmp/spikediag-fastcg.txt')]:
+            with (dest / f'{name}-node-{node}.txt.gz').open('wb') as out:
+                run(['ssh', f'node-{node}', f'sudo gzip -c {remote}'], stdout=out)
+        (dest / f'sampler-node-{node}.stderr').write_text(ssh(node, f'cat {REMOTE}/sampler.stderr {REMOTE}/fastcg.stderr'))
+    list(ThreadPoolExecutor(max_workers=10).map(stop, range(10)))
+    redis = json.loads((ROOT / label / 'redis-process.json').read_text())
+    (dest / 'redis-cpu.txt').write_text(ssh(redis['node'], f'cat {REMOTE}/redis-cpu.txt'))
+    ssh(redis['node'], f'python3 - {REMOTE}/redis-perf.pid', input=(ROOT / 'state/stop_perf.py').read_text())
+    (dest / 'redis-perf.csv').write_text(ssh(redis['node'], f'cat {REMOTE}/redis-perf.csv'))
+    ssh(redis['node'], f'python3 - {REMOTE}/redis-migrate.pid', input=(ROOT / 'state/stop_perf.py').read_text())
+    (dest / 'redis-migrate.stderr').write_text(ssh(redis['node'], f'cat {REMOTE}/redis-migrate.stderr'))
+    with (dest / 'redis-migrate.data').open('wb') as out:
+        run(['ssh', f"node-{redis['node']}", f'sudo cat {REMOTE}/redis-migrate.data'], stdout=out)
+    (dest / 'redis-migrate.txt').write_text(ssh(redis['node'], f'sudo perf script -i {REMOTE}/redis-migrate.data'))
+    write(dest / 'pods-all.json', pods())
+
+
+def start_captures(label, point, capture_snaplen=None):
+    current = pods()
+    by_base = {p['metadata']['name'].split('-' + VARIANT)[0]: p for p in current['items']}
+    specs = [(0, 'node-0', 'vxlan.calico', 'tcp port 2000')]
+    for base, tag, filt in [('wrk2api-service', 'node-7', 'tcp and (port 2000 or port 12345)'),
+                            ('post-db', 'post-db', 'tcp port 27017'),
+                            ('urlshorten-db', 'urlshorten-db', 'tcp port 27017'),
+                            ('usertimeline-db', 'usertimeline-db', 'tcp port 27017'),
+                            ('hometimeline-service', 'hometimeline-service', 'tcp and (port 12345 or port 6379)'),
+                            ('hometimeline-cache', 'hometimeline-cache', 'tcp port 6379')]:
+        p = by_base[base]
+        node = int(p['spec']['nodeName'].split('-')[-1])
+        route = ssh(node, f"ip -o route get {shlex.quote(p['status']['podIP'])}").split()
+        interface = route[route.index('dev') + 1]
+        specs.append((node, tag, interface, filt))
+    def start(spec):
+        node, tag, interface, filt = spec
+        remote = f'{REMOTE}/{label}/{point}'
+        ssh(node, f'mkdir -p {remote}')
+        snaplen = str(capture_snaplen) if capture_snaplen is not None else ('192' if tag.endswith('-db') else '0')
+        cmd = shlex.join(['sudo', '-n', 'tcpdump', '-i', interface, '-s', snaplen, '-B', '8192', '-U', '-w',
+                          f'{remote}/{tag}.pcap', filt])
+        pid = ssh(node, f'nohup {cmd} >{remote}/{tag}.stderr 2>&1 < /dev/null & echo $!').strip()
+        return {'node': node, 'tag': tag, 'pid': int(pid), 'remote': remote, 'interface': interface, 'filter': filt, 'snaplen': int(snaplen)}
+    captures = list(ThreadPoolExecutor(max_workers=5).map(start, specs))
+    write(ROOT / label / point / 'capture-processes.json', captures)
+    time.sleep(0.5)
+    return captures
+
+
+def stop_captures(captures, directory):
+    # Let the packet socket retire its last capture block after wrk exits.
+    time.sleep(1.2)
+    def stop(c):
+        # sudo normally execs tcpdump; signal descendants too when it uses a monitor process.
+        ssh(c['node'], f"sudo pkill -INT -P {c['pid']} || true\nsudo kill -INT {c['pid']} || true")
+        time.sleep(0.7)
+        remote = c['remote']
+        log = ssh(c['node'], f"cat {remote}/{c['tag']}.stderr")
+        (directory / f"{c['tag']}.stderr").write_text(log)
+        if c['node'] == 0:
+            path = Path(remote) / f"{c['tag']}.pcap"
+            target = directory / f"{c['tag']}.pcap"
+            if not target.exists():
+                target.symlink_to(path)
+        else:
+            run(['scp', '-q', f"node-{c['node']}:{remote}/{c['tag']}.pcap", directory / f"{c['tag']}.pcap"])
+        return log.strip().splitlines()[-3:]
+    return list(ThreadPoolExecutor(max_workers=5).map(stop, captures))
+
+
+def save_logs(directory):
+    current = pods()
+    write(directory / 'pods.json', current)
+    out = directory / 'logs'
+    out.mkdir(exist_ok=True)
+    def get(p):
+        name = p['metadata']['name']
+        text = kube(NS, 'logs', name, '--timestamps=true', timeout=60)
+        with gzip.open(out / (name + '.log.gz'), 'wt') as f:
+            f.write(text)
+    list(ThreadPoolExecutor(max_workers=12).map(get, current['items']))
+
+
+def nic_snapshot(path):
+    def one(node):
+        text = ssh(node, 'sudo ethtool -S enp94s0f1')
+        values = {}
+        for line in text.splitlines():
+            key, sep, value = line.strip().partition(':')
+            if sep and value.strip().isdigit():
+                values[key] = int(value)
+        return f'node-{node}', values
+    write(path, {'at': now(), 'nodes': dict(ThreadPoolExecutor(max_workers=10).map(one, range(10)))})
+
+
+def redis_snapshot(directory, tag):
+    text = kube(NS, 'exec', f'deployment/hometimeline-cache-{VARIANT}-ctr', '--', 'redis-cli', 'INFO', 'all')
+    (directory / f'redis-{tag}.txt').write_text(text)
+    text = kube(NS, 'exec', f'deployment/hometimeline-cache-{VARIANT}-ctr', '--', 'redis-cli', '--raw', 'SLOWLOG', 'GET', '128')
+    (directory / f'redis-slowlog-{tag}.txt').write_text(text)
+    text = kube(NS, 'exec', f'deployment/hometimeline-cache-{VARIANT}-ctr', '--', 'redis-cli', '--raw', 'LATENCY', 'LATEST')
+    (directory / f'redis-latency-{tag}.txt').write_text(text)
+    for p in pods()['items']:
+        if not p['metadata']['name'].startswith(('hometimeline-service-', 'hometimeline-cache-')):
+            continue
+        node = int(p['spec']['nodeName'].split('-')[-1])
+        uid = p['metadata']['uid'].replace('-', '_')
+        group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
+        command = f'p=$(sudo cat {group}/*/cgroup.procs | head -1); sudo cat /proc/$p/net/snmp /proc/$p/net/netstat'
+        (directory / (p['metadata']['name'].split('-nt-es-')[0] + f'-tcp-{tag}.txt')).write_text(ssh(node, command))
+        if p['metadata']['name'].startswith('hometimeline-cache-'):
+            command = f'''for p in $(sudo cat {group}/*/cgroup.procs); do
+if [ "$(cat /proc/$p/comm)" = redis-server ]; then
+echo PID=$p
+sudo cat /proc/$p/status /proc/$p/sched /proc/$p/numa_maps /proc/$p/stat
+fi
+done'''
+            (directory / f'redis-process-{tag}.txt').write_text(ssh(node, command))
+
+
+def measure(label, rates, seconds, seed, point_warmup=0, connections=None, capture_snaplen=None):
+    directory = ROOT / label
+    directory.mkdir(exist_ok=True)
+    write(directory / 'protocol.json', {'rates': rates, 'seconds': seconds, 'seed': seed,
+                                       'point_warmup_seconds': point_warmup, 'connections_override': connections,
+                                       'state_reset': 'once before phase; growing-state exploratory ramp',
+                                       'captures': 'full HTTP/Redis; 192-byte MongoDB snapshots' if capture_snaplen is None else f'{capture_snaplen}-byte snapshots',
+                                       'wrk_binary': shutil.which('wrk'),
+                                       'wrk_sha256': hashlib.sha256(Path(shutil.which('wrk')).read_bytes()).hexdigest(),
+                                       'wrk_stagger_connections': os.environ.get('WRK_STAGGER_CONNECTIONS', '')})
+    start_samplers(label)
+    try:
+        for rate in rates:
+            point = directory / f'rate-{rate:05d}'
+            point.mkdir(exist_ok=False)
+            if point_warmup:
+                status(stage='point-warmup', phase=label, rate=rate, seconds=point_warmup)
+                run_wrk(point / 'warmup', rate, point_warmup, seed+3000,
+                        connections=connections or connections_for(rate), app='snbd', generator=FIXED)
+            status(stage='measuring', phase=label, rate=rate, seconds=seconds)
+            write(point / 'pods.json', pods())
+            app_state(CASE, point / 'app-before.json', strict=True)
+            nic_snapshot(point / 'nic-before.json')
+            redis_snapshot(point, 'before')
+            captures = start_captures(label, point.name, capture_snaplen)
+            try:
+                result = run_wrk(point, rate, seconds, seed, connections=connections or connections_for(rate), app='snbd', generator=FIXED)
+            finally:
+                capture_status = stop_captures(captures, point)
+                write(point / 'capture-status.json', capture_status)
+            app_state(CASE, point / 'app-after.json', strict=True)
+            nic_snapshot(point / 'nic-after.json')
+            redis_snapshot(point, 'after')
+            save_logs(point)
+            status(stage='point-complete', phase=label, rate=rate,
+                   **{k: result[k] for k in ('completed_rps', 'mean_ms', 'p99_ms', 'max_ms', 'non_2xx_3xx', 'socket_errors')})
+            if result['completed_rps'] < rate * .85 or result['non_2xx_3xx'] > result['completed_requests'] * .01:
+                status(stage='overload-stop', phase=label, rate=rate)
+                break
+    finally:
+        stop_samplers(label)
+    status(stage='phase-complete', phase=label)
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('action', choices=['prepare', 'deploy', 'measure', 'teardown'])
+    ap.add_argument('--label', default='scout')
+    ap.add_argument('--redis-save', default='off')
+    ap.add_argument('--rates', default='500,1000,2000,3000,4000,5000,6000,7000,8000')
+    ap.add_argument('--seconds', type=int, default=45)
+    ap.add_argument('--seed', type=int, default=1001)
+    ap.add_argument('--point-warmup', type=int, default=0)
+    ap.add_argument('--connections', type=int)
+    ap.add_argument('--redis-cpu', type=int)
+    ap.add_argument('--capture-snaplen', type=int)
+    a = ap.parse_args()
+    if a.action == 'prepare':
+        prepare()
+    elif a.action == 'deploy':
+        deploy(a.label, a.redis_save, a.redis_cpu)
+    elif a.action == 'measure':
+        measure(a.label, list(map(int, a.rates.split(','))), a.seconds, a.seed, a.point_warmup, a.connections, a.capture_snaplen)
+    else:
+        run(['kubectl', '-n', NS, 'delete', '-f', MANIFEST, '--ignore-not-found=true', '--wait=true'])

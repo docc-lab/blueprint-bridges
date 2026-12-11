@@ -1,0 +1,37 @@
+Recorded during the campaign. To rerun, follow docs/manual/reproducing.md ("The investigations");
+the copies of the scripts here take their paths from the user and BLUEPRINT_REPO.
+
+Social Network diagnostic campaign, 10 December 2026
+
+Raw packet captures, kernel samples and application logs remain under:
+/storage/$USER/spikediag-20261210T1348Z
+
+This compact archive preserves the experiment scripts, pinned manifests, machine
+baseline, per-trial protocol/results/process snapshots, hardware-counter traces,
+and report assets. It excludes the large pcaps, migration-event trace, GC logs,
+and the private uploaded conversation archive.
+
+Use a new directory when extracting. ROOT in state/controller.py is derived from
+that file location. Do not rerun into the original results directory. The scripts
+use this machine's ~/blueprint-bridges checkout, node-0..node-9 SSH
+aliases, the local image registry, namespace dsb-spikediag, and fixed CPU topology.
+Review those constants and manifests before adapting to another cluster. The
+namespace is empty after the investigation.
+
+Example on this cluster, from the repository checkout, with the archive extracted
+into a NEW experiment root:
+.venv/bin/python NEW/state/controller.py deploy --label pinned --redis-save off --redis-cpu 8
+.venv/bin/python NEW/state/controller.py measure --label pinned --rates 2000 --seconds 120 --point-warmup 30 --capture-snaplen 192
+.venv/bin/python NEW/state/post.py pinned
+.venv/bin/python NEW/state/controller.py teardown
+
+Omit --redis-cpu for unrestricted placement. The saved controller uses taskset
+before seeding; the Redis native server-cpulist option was separately smoke-tested.
+The controller cleanup was improved after the campaign to wait for attached perf
+processes to exit before copying their data. Other scripts are preserved alongside
+provenance. Use the current repository FIFO decoder, not old derived HTTP numbers.
+See docs/experiments/2026-12-10-social-network-latency.md in the repository for
+findings, instrumentation differences, limitations and validation.
+
+Analysis/report commit: 13c6f67045a94280998f099100f801de9946504d
+The optional spread-start binary is omitted; rebuild it using utils/wrk2/README.md.

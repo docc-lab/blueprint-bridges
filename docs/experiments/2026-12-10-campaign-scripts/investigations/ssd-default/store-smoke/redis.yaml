@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ssd-smoke-redis
+  namespace: ssd-storage-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      ssd-smoke: redis
+  template:
+    metadata:
+      labels:
+        ssd-smoke: redis
+      annotations:
+        blueprint.uservices/storage: ssd-v1
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node-3
+        blueprint.uservices/ssd-ready: 'true'
+      containers:
+      - name: database
+        image: 10.10.1.1:30000/redis@sha256:ba30d0ceb891d4232037922f06a0ed5b9839f9a2efa10e0c1286ff895038c978
+        ports:
+        - containerPort: 6379
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 2
+        volumeMounts:
+        - name: blueprint-ssd
+          mountPath: /data
+          subPathExpr: $(BLUEPRINT_STORAGE_POD_UID)/0-data
+        env:
+        - name: BLUEPRINT_STORAGE_POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      volumes:
+      - name: blueprint-ssd
+        hostPath:
+          path: /var/lib/blueprint/ssd
+          type: Directory
+      initContainers:
+      - name: blueprint-ssd-0
+        image: 10.10.1.1:30000/redis@sha256:ba30d0ceb891d4232037922f06a0ed5b9839f9a2efa10e0c1286ff895038c978
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -ec
+        - "#!/bin/sh\n# Runs as root in the database image, before its ordinary entrypoint.\n\
+          set -eu\nroot=/blueprint-storage\nfail() { echo \"Blueprint SSD check failed:\
+          \ $*\" >&2; exit 1; }\ntest -f \"$root/.blueprint-benchmark-storage-v1\"\
+          \ || fail 'unconfigured storage root'\n\n# The mounted hostPath exposes\
+          \ the host block device's major:minor. Walk sysfs,\n# including partitions\
+          \ and stacked LVM/RAID devices; every leaf must report SSD.\ncheck_device()\
+          \ (\n    device=$(readlink -f \"$1\")\n    test -d \"$device\" || fail \"\
+          missing block device $1\"\n    if test -f \"$device/partition\"; then device=$(dirname\
+          \ \"$device\"); fi\n    children=0\n    for slave in \"$device\"/slaves/*;\
+          \ do\n        test -e \"$slave\" || continue\n        children=1\n     \
+          \   check_device \"$slave\"\n    done\n    test \"$children\" = 0 || exit\
+          \ 0\n    case \"$device\" in */virtual/*) fail \"unverified virtual device\
+          \ $device\";; esac\n    test \"$(cat \"$device/queue/rotational\")\" = 0\
+          \ || fail \"rotational device $device\"\n)\ndevice=$(awk '$5 == \"/blueprint-storage\"\
+          \ {print $3}' /proc/self/mountinfo)\ntest -n \"$device\" || fail 'cannot\
+          \ identify storage mount'\ncheck_device \"/sys/dev/block/$device\"\nfree_kib=$(df\
+          \ -Pk \"$root\" | awk 'END {print $4}')\ntest \"$free_kib\" -ge \"$BLUEPRINT_STORAGE_MIN_KIB\"\
+          \ || fail 'insufficient free SSD space'\ncase \"$BLUEPRINT_STORAGE_POD_UID\"\
+          \ in ''|*[!0-9a-f-]*) fail 'invalid pod UID';; esac\nbase=\"$root/$BLUEPRINT_STORAGE_POD_UID\"\
+          \ntest ! -L \"$base\" || fail 'pod data directory is a symlink'\nmkdir -p\
+          \ \"$base\"\nprintf '%s\\n' \"$BLUEPRINT_STORAGE_POD_UID\" > \"$base/.blueprint-pod\"\
+          \nowner=$1\nshift\ncase \"$owner\" in\n    *:*) uid=${owner%:*}; gid=${owner#*:}\
+          \ ;;\n    *) uid=$(id -u \"$owner\"); gid=$(id -g \"$owner\") ;;\nesac\n\
+          for directory in \"$@\"; do\n    test ! -L \"$base/$directory\" || fail\
+          \ 'data directory is a symlink'\n    mkdir -p \"$base/$directory\"\n   \
+          \ chown \"$uid:$gid\" \"$base/$directory\"\ndone\necho \"Blueprint SSD storage\
+          \ verified: device=$device pod=$BLUEPRINT_STORAGE_POD_UID\"\n"
+        - blueprint-ssd
+        - redis
+        - 0-data
+        env:
+        - name: BLUEPRINT_STORAGE_POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+        - name: BLUEPRINT_STORAGE_MIN_KIB
+          value: '10485760'
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+          runAsNonRoot: false
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        volumeMounts:
+        - name: blueprint-ssd
+          mountPath: /blueprint-storage

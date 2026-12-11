@@ -44,7 +44,10 @@ REMOTE = '/run/blueprint-ssd-ramp'
 # Poisson campaign: point warmup and measurement use exponential per-connection gaps
 # (wrk2 -D exp). Seed/settle/prefill keep the fixed schedule so fixtures match the
 # fixed-interval campaign in /storage/$USER/socialnet-ssd-ramp-20261210.
-WRK_GENERATOR = {'dist': 'exp'}
+# Warmup and measurement arrivals: 'exp' (Poisson, the December sweeps) unless state/variant.json
+# says 'fixed' (wrk2's fixed per-connection schedule, the earlier fixed-interval sweep).
+WRK_GENERATOR = {'dist': SPEC.get('arrivals', 'exp')}
+assert WRK_GENERATOR['dist'] in ('exp', 'fixed'), WRK_GENERATOR
 
 
 def write(path, value):

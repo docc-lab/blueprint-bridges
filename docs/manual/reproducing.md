@@ -1,9 +1,21 @@
-# Reproducing the paper's Social Network results
+# Reproducing our results
 
-This guide reproduces the load sweeps behind the Social Network latency and throughput results of
-the arXiv paper (December 2026). One command runs the whole sweep for one tracing variant. The
-sweep uses the same build, deployment, workload, measurement protocol and stop rules as the
-original campaign, on the same hardware.
+This guide reruns every Social Network experiment of December 2026: the load sweeps behind the
+arXiv paper's latency and throughput results, and the investigations that shaped their protocol.
+The paper's sweeps take one command per tracing variant, with the same build, deployment,
+workload, measurement protocol and stop rules as the original runs, on the same hardware.
+
+## Every run, and how to rerun it
+
+| Run | Report | How to rerun |
+|---|---|---|
+| **Poisson load sweeps:** `nt`, `v`, `pb`, `cgpb`, `sb` (the paper's results) | [campaign report](../experiments/2026-12-10-socialnet-ssd-ramp.md) | [`reproduce.sh <kind>`](#run-it) |
+| Fixed-interval load sweep, `nt` | [campaign report](../experiments/2026-12-10-socialnet-ssd-ramp.md) | [`reproduce.sh nt --arrivals fixed`](#the-fixed-interval-sweep) |
+| Latency-spike diagnosis | [latency investigation](../experiments/2026-12-10-social-network-latency.md) | [investigation steps](#the-investigations) |
+| Redis NUMA default and storage stall | [NUMA report](../experiments/2026-12-10-redis-numa-default.md) | [investigation steps](#the-investigations) |
+| SSD storage default: deploy and lifecycle checks | [SSD report](../experiments/2026-12-10-ssd-default.md) | [investigation steps](#the-investigations) |
+
+The tracing variants:
 
 | Variant | Tracing |
 |---|---|
@@ -12,6 +24,30 @@ original campaign, on the same hardware.
 | `pb` | path bridge (P-Bridge) |
 | `cgpb` | call-graph bridge (CG-Bridge) |
 | `sb` | structural bridge (S-Bridge) |
+
+## Getting the cluster
+
+All runs used one CloudLab experiment, instantiated from CloudLab's Kubernetes profile (source:
+<https://gitlab.flux.utah.edu/johnsond/k8s-profile>, commit `451468d`). The profile installs
+Kubernetes with Kubespray. Our parameters, with every other parameter left at its default:
+
+| Parameter | Value |
+|---|---|
+| Number of nodes (`nodeCount`) | 10 |
+| Hardware type (`nodeType`) | `c220g5` (CloudLab Wisconsin) |
+| Disk image (`diskImage`) | `emulab-ops//UBUNTU22-64-STD` (Ubuntu 22.04) |
+| Kubespray version (`kubesprayVersion`) | `release-2.25` (installed Kubernetes v1.29.10) |
+| Container manager (`containerManager`) | `docker` |
+| Network plugin (`kubeNetworkPlugin`) | `calico` |
+| Kube-proxy mode (`kubeProxyMode`) | `ipvs` |
+| Local registry (`doLocalRegistry`) | on (at `10.10.1.1:30000`) |
+| MetalLB (`kubeDoMetalLB`), NFS (`doNFS`) | on, on |
+| Kubernetes on all workers (`kubeAllWorkers`) | off (`node-0` is the control plane) |
+
+When the profile reports setup complete, clone this repository into your home directory on
+`node-0` and run [`utils/setup_environment.sh`](cluster_setup.md) with its defaults. It installs
+the toolchain and DeathStarBench, builds wrk2 with Poisson arrivals as default, and puts database
+storage on verified SSDs.
 
 ## What you need
 
@@ -22,7 +58,7 @@ original campaign, on the same hardware.
   the benchmarks on other hardware, use the deploy scripts without `--paper`; see
   [Deploying the benchmark applications](deploying.md#any-cluster-size). The numbers will not be
   comparable.)
-* **The cluster set up with** [`utils/setup_environment.sh`](cluster_setup.md), including SSD
+* **The cluster set up as in [Getting the cluster](#getting-the-cluster),** including SSD
   database storage (the default). Every node needs an SSD; see
   [Check database storage](cluster_setup.md#check-database-storage-before-performance-experiments).
 * **Passwordless SSH and sudo** from `node-0` to `node-1` … `node-9`. The sweep samples CPU,
@@ -78,6 +114,12 @@ Options:
 * `--rates 1600,2400,3200` measures selected loads only.
 * `--resume` continues an interrupted sweep; see [Interruptions](#interruptions).
 * `--skip-build` reuses an earlier build of the same variant.
+* `--arrivals fixed` uses wrk2's fixed schedule instead of Poisson arrivals; see
+  [The fixed-interval sweep](#the-fixed-interval-sweep).
+
+**Same code as the campaign.** `--paper` builds from the current checkout. Between the commits the
+campaigns ran at and the current one, the code that goes into the images changed only in source
+comments, so a reproduction runs the same programs.
 
 ## What happens at each load point
 
@@ -147,9 +189,11 @@ Results of the original campaign (one run per point). Latencies are mean / media
 | 3,000 | 9.33 / 7.47 / 38.30 | 11.09 / 8.24 / 53.47 | 13.36 / 8.69 / 83.90 |
 | 3,200 | 14.24 / 10.02 / 69.82 | 19.84 / 12.14 / 120.64 | 25.82 / 14.69 / 160.26 |
 | 3,400 | 74.32 / 35.58 / 605 | 113.24 / 62.49 / 709 | 61.98 / 33.28 / 441 |
-| 3,600 | 378 / 192 / 2,360 (stopped) | 858 / 517 / 4,340 (stopped) | |
+| 3,600 | 378 / 192 / 2,360 (stopped) | 858 / 517 / 4,340 (stopped) | 1,315 / 934 / 5,570 (stopped) |
 
-`cgpb` and `sb`, and the rest of `pb`, are added when their sweeps finish. The full tables, with
+Highest completed throughput: `nt` 3,577, `v` 3,555, `pb` 3,547 req/s, all at 3,600 offered. Each
+sweep stopped on its latency rule while still completing about 99% of the load, so these are not
+the variants' ceilings. `cgpb` and `sb` are added when their sweeps finish. The full tables, with
 throughput and errors, are in the
 [campaign report](../experiments/2026-12-10-socialnet-ssd-ramp.md).
 
@@ -168,6 +212,138 @@ What to expect from a faithful reproduction:
 To confirm a run used the paper's configuration, check `reproduction.json` (`git_dirty` should be
 false) and the per-point evidence: `storage-verification.json`, `redis-startup-verification.json`,
 `redis-config.json` and, for traced variants, `sdk-discovery.json`.
+
+## The fixed-interval sweep
+
+Before the Poisson sweeps, `nt` was swept with wrk2's original fixed per-connection schedule. The
+[campaign report](../experiments/2026-12-10-socialnet-ssd-ramp.md) shows how that schedule
+phase-locks the connections into bursts, which is why the paper's sweeps use Poisson arrivals. To
+rerun it:
+
+```sh
+docs/experiments/2026-12-10-campaign-scripts/reproduce.sh nt ~/repro/nt-fixed --arrivals fixed
+```
+
+It runs the same protocol as the Poisson sweeps, except for the arrival schedule during warmup and
+measurement, at the original rates: 500, 1,000, 1,500 and 2,000 req/s, then 2,200 to 3,200 in steps
+of 200. The original sweep ran in two parts, labelled `sweep-` and `fine-`; a reproduction runs the
+same rates in one sweep, labelled `nt-`. Reference results (mean / median / p99 ms):
+
+| req/s | 500 | 1,000 | 1,500 | 2,000 | 2,200 | 2,400 | 2,600 | 2,800 | 3,000 | 3,200 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| mean | 16.62 | 15.44 | 16.11 | 23.85 | 23.09 | 18.78 | 18.69 | 16.04 | 23.75 | 19.40 |
+| median | 16.96 | 15.85 | 16.38 | 23.34 | 22.62 | 18.69 | 18.91 | 16.14 | 23.84 | 18.72 |
+| p99 | 28.05 | 26.09 | 28.27 | 40.10 | 39.58 | 35.65 | 34.17 | 29.49 | 46.27 | 48.74 |
+
+Latency here does not rise steadily with load. It depends on how the fixed schedule happens to
+align the connections at each rate, so expect a reproduction to show the same pattern.
+
+## The investigations
+
+Three investigations came before the sweeps, and their findings set the sweeps' protocol: Redis
+NUMA placement, SSD database storage, warmup, and Redis snapshots off. Their scripts are in
+[`docs/experiments/2026-12-10-campaign-scripts/investigations`](../experiments/2026-12-10-campaign-scripts/investigations).
+Unlike the sweeps, they are sequences of single diagnostic trials at 2,000 req/s with heavy
+instrumentation: packet captures, perf counters and scheduler samplers. They have no single-command
+driver. The scripts were copied from the runs with only their paths generalised and wrk2's fixed
+schedule made explicit, and have not been rerun since.
+
+**Common setup.** On the [cluster](#getting-the-cluster), from the repository root:
+
+```sh
+source .venv/bin/activate
+utils/build_deploy_dsb.sh -s docker_nt_es_bd -n diag_repro --extra repro --paper
+```
+
+These flags are the same as the investigations' builds; they ran before SSD storage was the
+default. Then create a new results directory per investigation:
+
+```sh
+NEW=~/repro/spikediag     # or ~/repro/numadefault
+mkdir -p $NEW/state $NEW/logs
+cp docs/experiments/2026-12-10-campaign-scripts/investigations/spikediag/* $NEW/state/   # or .../numadefault/*
+echo '{"variant": "nt-es-bdrepro", "build": "build_diag_repro"}' > $NEW/state/variant.json
+python3 $NEW/state/controller.py prepare
+```
+
+`prepare` pins the images and writes `manifest/`. Each trial is a `deploy` (fresh deployment, seed,
+settle, prefill) followed by a `measure`. A trial looks like this:
+
+```sh
+python3 $NEW/state/controller.py deploy  --label fresh2000-r1 --redis-save off
+python3 $NEW/state/controller.py measure --label fresh2000-r1 --rates 2000 --seconds 120 --point-warmup 30 --capture-snaplen 192
+python3 $NEW/state/post.py fresh2000-r1
+python3 $NEW/state/controller.py teardown    # after the last trial
+```
+
+The investigations use their own namespaces (`dsb-spikediag`, `dsb-numadefault`) and NodePort
+23229. They still need the cluster to themselves: run nothing else at the same time.
+
+**Latency-spike diagnosis** (`investigations/spikediag`):
+
+Every deploy uses `--redis-save off`; `pin` trials add `--redis-cpu 8`, which pins the
+home-timeline Redis to one CPU. Every measure of a `fresh2000` trial uses
+`--rates 2000 --seconds 120 --point-warmup 30`. The remaining differences:
+
+| Trials, in the order they ran | Measure options | Packet captures |
+|---|---|---|
+| `scout` | `--rates 500,1000,2000,3000,4000,5000,6000,7000,8000 --seconds 45`, no warmup | `--capture-snaplen 192` |
+| `fresh2000-r1` | | `--capture-snaplen 192` |
+| `fresh2000-c800-r1` | `--connections 800` | `--capture-snaplen 192` |
+| `fresh2000-r2`, `fresh2000-stagger-r1` | `stagger`: spread-start wrk2 (below) | full HTTP and Redis (the default) |
+| `fresh2000-pin-r1`, `fresh2000-pin-stagger-r1`, `fresh2000-stagger-r2` | run by `campaign.py` | full (the default) |
+| `cross-original-1`, `cross-spread-1`, `cross-spread-2`, `cross-original-2` | run by `crossover.py` in `fresh2000-stagger-r2`'s deployment: 45 s periods alternating the original and the spread-start wrk2 | full (the default) |
+| `fresh2000-short-r3`, `fresh2000-pin-short-r2` | run by `capture_control.py` | `--capture-snaplen 192`; also records Redis page migrations |
+
+Each trial's `protocol.json` in the original results records its settings. `campaign.py`,
+`crossover.py` and `capture_control.py` reproduce their trials exactly when run from
+`$NEW/state`; the earlier trials were started by hand with the options above. This was an
+evolving diagnosis, so the trials are not identically instrumented repetitions. The spread-start trials need a wrk2
+built with `utils/wrk2/stagger-starts.patch`, placed at `$NEW/wrk-stagger/wrk`; see
+[`utils/wrk2/README.md`](../../utils/wrk2/README.md). The analyses are `analyze.py`, `http_fifo.py`,
+`http_path.py`, `redis_analyze.py`, `compare.py` and `plot.py`, all in `state/`.
+
+**Redis NUMA default and storage stall** (`investigations/numadefault`):
+
+| Trials | Sequence |
+|---|---|
+| `fresh2000-numa-r1`, `-r2` | `campaign.py`: deploy `--redis-save off`, measure `--rates 2000 --seconds 120 --point-warmup 30 --capture-snaplen 192` |
+| `sameprocess-ramcapture-r1` | No new deployment: measure again in `fresh2000-numa-r2`'s processes, `--seconds 180 --point-warmup 30 --capture-snaplen 0`, captures held in RAM |
+| `fresh2000-numa-ram-r3` | `ram_control.py`: as above, from a fresh deployment |
+| `fresh2000-numa-ssd-r1` | `ssd_control.py`: as `-ram-r3`, with databases on SSD and their backing verified |
+
+The analyses are `analyze.py`, `storage_episode.py`, `compare_defaults.py` (which needs the
+spike-diagnosis results; set `SPIKEDIAG_ROOT`) and `redis_analyze.py`.
+
+**What cannot be repeated deliberately.** The NUMA trials `fresh2000-numa-r1` and `-r2`, and all
+the spike-diagnosis trials, ran before SSD storage was verified. Their databases were in the
+container layer, on whatever disk each node's Docker happened to use; the second NUMA trial's
+stall came from that. `setup_environment.sh` now places that storage deliberately, and `--paper`
+builds deploy databases on verified SSDs, so a rerun of these trials runs with SSD storage, the
+configuration of `fresh2000-numa-ssd-r1`. That is the configuration the reports recommend.
+
+**SSD storage default** (`investigations/ssd-default`). These are functional checks, not
+measurements:
+
+* `utils/setup_environment.sh` labels and verifies each node's SSD;
+* the deploy scripts run the storage preflight and verification at every deploy;
+* `lifecycle.py` checks that a MongoDB container restart keeps its data, that a replacement pod
+  starts empty, and that an HDD-backed directory is refused.
+
+To repeat them, deploy either application with its deploy script and read the evidence files the
+[deploy guide](deploying.md#ssd-database-and-trace-storage) lists. For the lifecycle check, copy
+`investigations/ssd-default` to a new directory, then run:
+
+```sh
+kubectl create namespace ssd-storage-test
+kubectl apply -f store-smoke/mongo-root.yaml     # MongoDB on node-2's SSD
+python3 lifecycle.py
+kubectl delete namespace ssd-storage-test
+```
+
+The negative check marks a directory on `node-2`'s `/storage`, which on a c220g5 is the HDD, as if
+it were prepared, then checks that the pod's own init container refuses it. It removes the marker
+afterwards.
 
 ## Interruptions
 

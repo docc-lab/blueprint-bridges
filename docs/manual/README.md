@@ -6,7 +6,7 @@ This User Manual is a work in progress.
 [Quick start](../../README.md#quick-start-a-traced-deathstarbench-deployment): one-shot cluster
 setup ([Setting up a Cluster](cluster_setup.md)), then one-shot build and deploy
 ([Deploying the Benchmark Applications](deploying.md)). **To reproduce the paper's results**, see
-[Reproducing the Paper's Results](reproducing.md).
+[Reproducing Our Results](reproducing.md).
 
  1. First Steps
     1. [Requirements](requirements.md)
@@ -26,7 +26,7 @@ setup ([Setting up a Cluster](cluster_setup.md)), then one-shot build and deploy
     1. [Running an Application](running.md)
     1. [Setting up a Cluster](cluster_setup.md)
     1. [Deploying the Benchmark Applications](deploying.md)
-    1. [Reproducing the Paper's Results](reproducing.md)
+    1. [Reproducing Our Results](reproducing.md)
  1. Power Users
     1. [Blueprint Internals]()
     1. [Project Layout]()

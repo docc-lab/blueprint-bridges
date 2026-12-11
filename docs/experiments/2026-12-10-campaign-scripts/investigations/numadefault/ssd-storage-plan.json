@@ -1,0 +1,32 @@
+[
+  {
+    "node": "node-2",
+    "database": "urlshorten-db",
+    "directory": "/var/tmp/blueprint-numa-ssd-r1/urlshorten-db",
+    "mount": "SOURCE    TARGET FSTYPE\n/dev/sda3 /      ext3\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/sda3        63G  5.2G   55G   9% /\n"
+  },
+  {
+    "node": "node-5",
+    "database": "post-db",
+    "directory": "/var/tmp/blueprint-numa-ssd-r1/post-db",
+    "mount": "SOURCE    TARGET FSTYPE\n/dev/sda3 /      ext3\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/sda3        63G  4.7G   55G   8% /\n"
+  },
+  {
+    "node": "node-4",
+    "database": "social-db",
+    "directory": "/var/tmp/blueprint-numa-ssd-r1/social-db",
+    "mount": "SOURCE    TARGET FSTYPE\n/dev/sda3 /      ext3\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/sda3        63G  4.7G   55G   8% /\n"
+  },
+  {
+    "node": "node-8",
+    "database": "user-db",
+    "directory": "/storage/blueprint-numa-ssd-r1/user-db",
+    "mount": "SOURCE                 TARGET   FSTYPE\n/dev/mapper/emulab-k8s /storage ext4\nFilesystem              Size  Used Avail Use% Mounted on\n/dev/mapper/emulab-k8s  353G  2.5G  333G   1% /storage\n"
+  },
+  {
+    "node": "node-3",
+    "database": "usertimeline-db",
+    "directory": "/var/tmp/blueprint-numa-ssd-r1/usertimeline-db",
+    "mount": "SOURCE    TARGET FSTYPE\n/dev/sda3 /      ext3\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/sda3        63G  4.7G   55G   8% /\n"
+  }
+]
