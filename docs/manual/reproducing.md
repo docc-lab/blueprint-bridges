@@ -417,6 +417,7 @@ are kept. To continue:
 |---|---|
 | `this is not the reference cluster` | Node names, readiness or CPU counts differ from ten c220g5 nodes. Use `--any-cluster` to run with settings fitted to this cluster. |
 | `perf is missing on node-N`, `tcpdump is missing` | Rerun with `--install-tools`. |
+| `other workloads are running` | Pods outside the system namespaces hold CPU, typically an earlier one-shot deployment in `default`. Placement assumes that CPU is free, and the pods would compete with the measurement. Remove them; `kubectl -n default get deploy,ds,svc -o name \| grep -- '-ctr$'` lists a one-shot deployment's resources. |
 | `namespace dsb-ssd-ramp has pods` | Another sweep is running. Wait for it; the sweep tears the namespace down at every point. |
 | `no passwordless SSH + sudo to node-N` | Set up SSH keys from `node-0` to the workers and passwordless sudo there. |
 | `storage mode is off` | Setup was run with `--storage off`. Rerun `utils/setup_environment.sh --storage ssd` on a cluster with SSDs. |

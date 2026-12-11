@@ -152,6 +152,32 @@ command -v wrk >/dev/null || die "wrk not installed (utils/setup_environment.sh 
 if [ "$RESUME" = 0 ] && [ -n "$(kubectl get pods -n "$NS" -o name 2>/dev/null)" ]; then
   die "namespace $NS has pods: another sweep is using it, and every point tears the namespace down. Wait for it to finish."
 fi
+# Nothing else may hold CPU: placement treats every node's allocatable CPU (after system pods) as
+# free, and other workloads would also compete with the measurement. An earlier one-shot deployment
+# in `default` is the usual case.
+OTHERS=$(python3 - "$NS" <<'PY'
+import json, subprocess, sys
+sys.path.insert(0, 'utils')
+import deployment_checks
+ns = sys.argv[1]
+found = []
+for pod in json.loads(subprocess.check_output(['kubectl', 'get', 'pods', '-A', '-o', 'json']))['items']:
+    namespace, name = pod['metadata']['namespace'], pod['metadata']['name']
+    if namespace in (ns, 'kube-system', 'registry') or namespace.endswith('-system'):
+        continue
+    if pod['status'].get('phase') in ('Succeeded', 'Failed'):
+        continue
+    cpu = deployment_checks.requests(pod['spec'])['cpu']
+    if cpu > 0 or '-ctr-' in name:
+        found.append(f'  {namespace}/{name}: {float(cpu):g} CPU requested')
+print('\n'.join(found))
+PY
+) || die "could not list the cluster's pods"
+if [ -n "$OTHERS" ]; then
+  echo "$OTHERS" | head -15 >&2
+  [ "$(echo "$OTHERS" | wc -l)" -gt 15 ] && echo "  ... and $(( $(echo "$OTHERS" | wc -l) - 15 )) more" >&2
+  die "other workloads are running (above). The sweep needs the cluster to itself: placement assumes their CPU is free, and they would compete with the measurement. Remove them first; for an earlier one-shot deployment in default, list its resources with: kubectl -n default get deploy,ds,svc -o name | grep -- '-ctr\$'"
+fi
 if [ -e "$ROOT" ] && [ "$RESUME" = 0 ]; then
   die "$ROOT exists; choose a new results directory (or --resume an interrupted sweep there)"
 fi
