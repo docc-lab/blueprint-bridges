@@ -20,6 +20,38 @@ fragments be reconnected across holes:
 This repository is a fork of Blueprint. Blueprint's compiler, plugins and applications work as
 documented in its [user manual](docs/manual).
 
+## Quick start: a traced DeathStarBench deployment
+
+On a Kubernetes cluster with Docker and a node that can reach every worker (the requirements are in
+[Setting up a cluster](docs/manual/cluster_setup.md)), three commands go from a fresh checkout to a
+traced Social Network under load:
+
+```sh
+# 1. One-shot cluster setup: toolchain, Python environment, collector source, wrk2, registry, CPU
+#    pin and SSD database storage. Idempotent. On a testbed without SSDs, add --storage off.
+utils/setup_environment.sh
+source ~/.bashrc                       # pick up Go; log in again (or newgrp docker) for docker access
+source .venv/bin/activate
+
+# 2. One-shot build and deploy: compile, build and push images, deploy, load the social graph.
+#    -s picks the application variant and bridge (pb, cgpb, sb, v or nt); see the deploy guide.
+utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd 2 --build-collector --apply --seed
+
+# 3. Check that a request is served and its trace arrives, then send load to the NodePort it printed.
+python utils/smoke_deployment.py --app social-network --build-dir examples/dsb_sn/build_pb
+wrk -t 4 -c 50 -d 60s -R 500 -L -s examples/dsb_sn/scripts/compose-post.lua http://<node>:<nodeport>
+```
+
+Hotel Reservation works the same way with `utils/build_deploy_hotel.sh`. Next:
+
+* [Deploying the benchmark applications](docs/manual/deploying.md): variants, bridge settings,
+  placement, storage, teardown and troubleshooting for both deploy scripts.
+* [Measuring performance](#measuring-performance-pitfalls-and-defaults): what to get right before
+  trusting a latency curve, and the
+  [scripts behind the December 2026 load sweeps](docs/experiments/2026-12-10-campaign-scripts).
+* [Running a Blueprint application](docs/manual/running.md): running a build by hand, with
+  Docker Compose or as single processes.
+
 ## Contents
 
 | Path | Contents |
@@ -71,7 +103,7 @@ collector when they start. The collector side, which admits checkpoints and shed
 under memory pressure, is a set of OpenTelemetry Collector components maintained in a separate
 repository. Trace reconstruction is not part of this repository.
 
-## Getting started
+## Developing with Blueprint Bridges
 
 Blueprint supports **Go 1.23.6 and newer**. The separate collector build tools require
 Go 1.24.4 or newer; see the [requirements](docs/manual/requirements.md) for details
@@ -101,9 +133,8 @@ OT_BRIDGE=sb go run main.go -w docker_sb_es_bd -o build
 [Interceptors and Middleware](docs/manual/interceptors.md) describes the instrumentation, its
 settings and how to write your own interceptors.
 
-To run the benchmark applications on a Kubernetes cluster, first prepare the cluster with
-[Setting up a cluster](docs/manual/cluster_setup.md), then build and deploy with
-[Deploying the benchmark applications](docs/manual/deploying.md).
+To run the benchmark applications on a Kubernetes cluster, see the
+[Quick start](#quick-start-a-traced-deathstarbench-deployment) above.
 
 ## Measuring performance: pitfalls and defaults
 

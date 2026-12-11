@@ -15,6 +15,12 @@ Start with the [requirements](requirements.md), then choose the path below.
      --build-collector --gc natural --frontend-deploy --apply --nodeport
    ```
 
+   For the Social Network instead (seeding the social graph too):
+
+   ```bash
+   utils/build_deploy_dsb.sh -s docker_pb_es -n first_run --cpd 2 --build-collector --apply --seed
+   ```
+
    Hotel seeds its own databases and does not require CloudLab node names.
    The collector build needs Go 1.24.4 or newer. Blueprint itself supports 1.23.6+.
 3. Verify an HTTP request and its distributed trace:
@@ -22,6 +28,7 @@ Start with the [requirements](requirements.md), then choose the path below.
    ```bash
    python utils/smoke_deployment.py --app hotel \
      --build-dir examples/dsb_hotel/build_first_run
+   # Social Network: --app social-network --build-dir examples/dsb_sn/build_first_run
    ```
 
 The smoke check logs in, searches for hotels, and waits for a new multi-service

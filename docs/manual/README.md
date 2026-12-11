@@ -2,9 +2,15 @@
 
 This User Manual is a work in progress.
 
+**To deploy and trace DeathStarBench on a cluster**, the shortest path is the
+[Quick start](../../README.md#quick-start-a-traced-deathstarbench-deployment): one-shot cluster
+setup ([Setting up a Cluster](cluster_setup.md)), then one-shot build and deploy
+([Deploying the Benchmark Applications](deploying.md)).
+
  1. First Steps
     1. [Requirements](requirements.md)
     1. [Getting Started](gettingstarted.md)
+    1. [Setting up a Cluster](cluster_setup.md) and [Deploying the Benchmark Applications](deploying.md): one-shot scripts for DeathStarBench
  1. [Blueprint Overview](overview.md)
  1. Applications: the Workflow Spec
     1. [📓Workflow Spec](workflow.md)
