@@ -10,6 +10,7 @@ regeneration, so build_deploy_dsb.sh re-applies them automatically.
 
 Usage:
   inject_perf_env.py <k8s_dir> <variant> [--gc natural|forced]
+                     [--reverse-truss on|off] [--rt-leaf-reject P]
     e.g. inject_perf_env.py examples/dsb_sn/build_pb_esrev2/k8s pb-esrev2 --gc natural
 """
 import sys, os, glob
@@ -146,6 +147,19 @@ def main():
     # Baked into every app-service so --apply brings pods up at the ratio via
     # clean Recreate (avoids the kubectl-set-env rolling-update surge on pinned
     # full nodes). Unset/>=1 => AlwaysSample (default); trace.go reads this env.
+    # Upward trusses. Stamped on and off, so a setting inherited from elsewhere cannot change only
+    # part of the application. RT_SAMPLE only sets how often a checkpoint is logged (1 in N).
+    if "--reverse-truss" in sys.argv:
+        rt = sys.argv[sys.argv.index("--reverse-truss") + 1]
+        if rt not in ("on", "off"):
+            sys.exit("--reverse-truss must be on or off")
+        leaf = sys.argv[sys.argv.index("--rt-leaf-reject") + 1] if "--rt-leaf-reject" in sys.argv else "0"
+        env = {"REVERSE_TRUSS": rt, "RT_ROOT": "off"}
+        if rt == "on":
+            env.update(RT_LEAF_REJECT=leaf, RT_SAMPLE="10000")
+        n = sum(1 for p in app_deployments(k8s) if patch(p, env))
+        print(f"reverse_truss[{rt}{', leaf_reject=' + leaf if rt == 'on' else ''}]: patched {n} app-service deployments")
+
     sr = os.environ.get("OTEL_SAMPLE_RATIO")
     if sr:
         n = sum(1 for p in app_deployments(k8s) if patch(p, {"OTEL_SAMPLE_RATIO": sr}))

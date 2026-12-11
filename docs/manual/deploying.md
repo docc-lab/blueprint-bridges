@@ -13,6 +13,28 @@ the cluster's registry, converts the generated Docker Compose deployment to Kube
 and, if asked, deploys it. Both print a complete option reference with `--help`; this guide covers
 what you need to use them.
 
+## Which command do I want?
+
+Copy the line closest to what you are doing; the sections below explain each option. All of them run
+from the repository root with `.venv` active.
+
+| Goal | Command |
+|---|---|
+| First deployment: check that everything works | `utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd 2 --build-collector --apply --seed` |
+| Measure tracing overhead, as in the December 2026 sweeps (one variant at a time: `nt`, `v`, `pb`, `cgpb`, `sb`) | `utils/build_deploy_dsb.sh -s docker_pb_es_bd -n pb --gc natural --collector passthrough --anti-affinity --wrk2api-deploy --cpd-min 2 --cpd-max 6 --reverse-policy inverse_depth --reverse-truss --rt-leaf-reject 1 --apply --seed` |
+| The same for vanilla or no tracing (no checkpoint or reverse-truss options) | `utils/build_deploy_dsb.sh -s docker_v_es_bd -n v --gc natural --collector passthrough --anti-affinity --wrk2api-deploy --apply --seed` |
+| Study load shedding (the priority processor sheds under memory pressure; tune it with `--soft`, `--hard`, `--cp-safety`) | `utils/build_deploy_dsb.sh -s docker_cgpb_es -n shed --cpd 6 --apply --seed` |
+| Generate manifests only, no images, no cluster changes | add `--skip-build` and leave out `--apply` |
+| Redeploy an earlier build without rebuilding images | `IMAGE_TAG=<tag> utils/build_deploy_dsb.sh ... --skip-build --apply --seed` |
+| Testbed without SSDs | run `utils/setup_environment.sh --storage off` once; see [HDD-only testbeds](cluster_setup.md#hdd-only-testbeds) |
+| Hotel Reservation | `utils/build_deploy_hotel.sh -s docker_cgpb_es --cpd 3 --build-collector --apply --nodeport` |
+
+The overhead line reproduces the December sweeps' build. The sweeps themselves (a fresh deployment
+per load point, seeding, prefill, warmup, measurement and stop rules) are driven by the controllers
+in [`docs/experiments/2026-12-10-campaign-scripts`](../experiments/2026-12-10-campaign-scripts),
+which deploy that build's manifests and also pin the services' Go runtime (`GOGC=off`,
+`GOMEMLIMIT=1GiB`, `GOMAXPROCS=8`, no forced GC).
+
 ## Before you start
 
 * The cluster is set up as described in [Setting up a cluster](cluster_setup.md), and the
@@ -97,6 +119,15 @@ use `--noseed` with them, which only exposes the NodePort.
 `--cpd-max` instead draw each distance at random from a range (1 to 256). The values are written into
 the collector's configuration, which the span processors read when they start.
 
+**Turn on upward (reverse) trusses.** For the bridge specs, `--reverse-truss` makes responses carry
+trusses back up the call path: it sets `REVERSE_TRUSS=on` in every application service (and
+`REVERSE_TRUSS=off` without it, so a stray setting cannot enable it in only some services).
+`--rt-leaf-reject <p>` sets the probability that a leaf span which was not scheduled as a checkpoint
+declines to become one (default 0; the December sweeps use 1). Where reverse checkpoints go is
+decided by the collector: `--reverse-policy` (`ttl`, the default, `probability`, `inverse_depth` or
+`depth_linear`) and `--reverse-probability` for the `probability` policy. See
+[What happens on a call](interceptors.md#what-happens-on-a-call).
+
 **Choose the collector's behavior.** By default, the collector runs the bridges' priority processor,
 which sheds low-priority spans under memory pressure; `--soft`, `--hard` and `--cp-safety` tune it.
 For measuring tracing overhead without any shedding, use `--collector passthrough`.
@@ -123,6 +154,43 @@ IMAGE_TAG=v20261113-084318 utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd
 ```sh
 kubectl delete -f examples/dsb_sn/build_<name>/k8s
 ```
+
+### Option reference
+
+`utils/build_deploy_dsb.sh --help` prints the same list with examples.
+
+| Option | Default | Effect |
+|---|---|---|
+| `-s <spec>` | required | Wiring spec: application variant and tracing ([choosing the variant](#choosing-the-application-variant)) |
+| `-n <name>` | required | Build name; output in `examples/dsb_sn/build_<name>/`, replaced on rebuild |
+| `--extra <suffix>` | none | Appended to resource and image names, so builds with different settings keep separate images |
+| **Tracing** | | |
+| `--cpd <N>` | spec default | Fixed checkpoint distance in hops |
+| `--cpd-min <N>`, `--cpd-max <N>` | none | Random checkpoint distance per truss, drawn from the range (1–256); use instead of `--cpd` |
+| `--reverse-truss` | off | Upward trusses in the services (bridge specs only) |
+| `--rt-leaf-reject <p>` | 0 | Leaf-checkpoint rejection probability; needs `--reverse-truss` |
+| `--reverse-policy <P>` | `ttl` | Collector's reverse-checkpoint routing: `ttl`, `probability`, `inverse_depth`, `depth_linear` |
+| `--reverse-probability <p>` | none | Per-truss probability for `--reverse-policy probability` |
+| **Collector** | | |
+| `--collector passthrough` | priority processor | Forward every span without shedding: for overhead measurements |
+| `--soft`, `--hard`, `--cp-safety` | 50, 70, 1 | Memory thresholds (percent) and checkpoint safety margin of the priority processor |
+| `--build-collector` | off | Rebuild and push the collector base image first |
+| **Services** | | |
+| `--gc natural\|forced` | spec default | Go GC: `natural` is `GOGC=100`; `forced` turns automatic GC off and collects 10 times a second |
+| **Placement** | | |
+| (none) | hot node | ComposePost and home timeline share a node ([Placement](#placement)) |
+| `--anti-affinity` | | No two services that call each other share a node |
+| `--one-per-node` | | Every service on its own node (needs 14 or more) |
+| `--node-pinning <file>` | generated | Your own placement file |
+| `--no-pin-requests` | off | Drop CPU/memory requests and limits; keep node selectors |
+| `--wrk2api-deploy` | DaemonSet | Run the HTTP frontend as one placeable Deployment (implied by the two layouts above) |
+| **Build and deploy** | | |
+| `--skip-build` | off | Generate manifests without building images; set `IMAGE_TAG` to reuse earlier images |
+| `--storage ssd\|off` | `ssd`, or the setup choice | Verified SSD storage for databases ([SSD storage](#ssd-database-and-trace-storage)) |
+| `--apply` | off | Remove the running variant, deploy, and wait for readiness |
+| `--wait-timeout <s>` | 600 | Deadline for `--apply` |
+| `--seed` | off | Expose `wrk2api` as a NodePort and load the social graph |
+| `--noseed` | off | Expose the NodePort only (zero-work specs) |
 
 ### Placement
 
@@ -330,7 +398,19 @@ The specs follow the Social Network's naming: `docker_<kind>` (Jaeger with in-me
 | `--nodeport [port]` | Expose the frontend on a NodePort, chosen by Kubernetes unless given. |
 | `--skip-build` | Generate the manifests without building images; `--image-tag` names the existing images to use. |
 | `--reverse-truss` | Enable upward trusses, with the frontend as the root. |
+| `--rt-leaf-reject <p>` | Leaf-checkpoint rejection probability (default 0). |
+| `--reverse-policy`, `--reverse-probability` | Collector's reverse-checkpoint routing, as for the Social Network; Hotel also offers `depth_cubic`. |
 | `--sample-ratio <r>` | Head sampling ratio for traces. |
+| `--rpc-timeout <d>` | Timeout of the services' RPC clients. |
+| `--output <dir>` | Write the build somewhere other than `examples/dsb_hotel/build_<name>/`. |
+| `--registry`, `--image-tag` | Registry and image tag to push to and deploy from. |
+| `--collector-image`, `--collector-config` | Use a different collector base image or collector YAML. |
+| `--collector-src`, `--collector-toolchain` | Collector checkout and Go toolchain for `--build-collector`. |
+| `--storage ssd\|off` | As for the Social Network. |
+
+`--rt-policy` and `--rt-depth` are deprecated and have no effect beyond compatibility; use
+`--reverse-policy` and the checkpoint distance options. `build_deploy_hotel.sh --help` lists every
+option.
 
 Deployments go to their own namespace (`--namespace`, default `dsb-hotel`). To remove them:
 

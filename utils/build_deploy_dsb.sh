@@ -51,6 +51,7 @@ STORAGE=${STORAGE:-ssd}
 SPEC=""; NAME=""; CPD=""; GC=""; EXTRA=""; COLLECTOR=""
 CPD_MIN=""; CPD_MAX=""
 REVERSE_POLICY=""; REVERSE_PROBABILITY=""
+REVERSE_TRUSS=off; RT_LEAF_REJECT=0
 BUILD_COLLECTOR=0; DO_APPLY=0; DO_SEED=0; DO_NOSEED=0; SKIP_BUILD=0; NOPIN_REQ=0; WRK_DAEMON=1; ANTI=0; ONEPER=0
 # Priority processor defaults match the shared collector configuration.
 # Step [2] applies the requested controller options to each generated build.
@@ -87,8 +88,13 @@ BUILD OPTIONS
                        inverse_depth, or depth_linear (PB/CGPB/SB).
   --reverse-probability <p>
                        Per-truss probability in [0,1]; requires probability policy.
-                       These configure routing; enable REVERSE_TRUSS and leaf
-                       rejection separately on the application processes.
+                       These configure routing in the collector; --reverse-truss
+                       turns upward trusses on in the services.
+  --reverse-truss      Enable upward trusses (PB/CGPB/SB): stamps REVERSE_TRUSS=on,
+                       RT_ROOT=off and RT_SAMPLE=10000 on every application
+                       service. Without it, REVERSE_TRUSS=off is stamped.
+  --rt-leaf-reject <p> Probability in [0,1] of rejecting an unscheduled leaf
+                       checkpoint (RT_LEAF_REJECT, default 0); needs --reverse-truss.
   --gc natural|forced  App-pod GC: natural = GOGC=100 + interval off;
                        forced = GOGC=off + forced GC 10x/s (deterministic cadence).
   --extra <str>        Append to the kompose suffix (e.g. --extra rev2 => v-esrev2).
@@ -201,6 +207,8 @@ while [ $# -gt 0 ]; do
     --cpd-max) CPD_MAX=$2; shift 2;;
     --reverse-policy) REVERSE_POLICY=$2; shift 2;;
     --reverse-probability) REVERSE_PROBABILITY=$2; shift 2;;
+    --reverse-truss) REVERSE_TRUSS=on; shift;;
+    --rt-leaf-reject) RT_LEAF_REJECT=$2; shift 2;;
     --gc) GC=$2; shift 2;;
     --extra) EXTRA=$2; shift 2;;
     --collector) COLLECTOR=$2; shift 2;;
@@ -229,6 +237,12 @@ done
 [[ "$STORAGE" = ssd || "$STORAGE" = off ]] || die "--storage must be ssd or off"
 [ "$STORAGE" = off ] && echo "NOTE: storage off: databases use the images' default (possibly spinning) disks; latency is not comparable with SSD runs."
 [ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
+python3 -c 'import sys; p=float(sys.argv[1]); assert 0 <= p <= 1' "$RT_LEAF_REJECT" 2>/dev/null || die "--rt-leaf-reject must be a number in [0,1]"
+if [ "$REVERSE_TRUSS" = on ]; then
+  [[ "$SPEC" =~ ^docker_(pb|cgpb|sb)_ ]] || die "--reverse-truss needs a bridge spec (docker_pb_*, docker_cgpb_* or docker_sb_*)"
+elif [ "$RT_LEAF_REJECT" != 0 ]; then
+  die "--rt-leaf-reject needs --reverse-truss"
+fi
 if [ -n "$NODEPIN" ]; then
   NODEPIN=$(realpath "$NODEPIN") || die "invalid --node-pinning path"
   [ -f "$NODEPIN" ] || die "node-pinning file does not exist: $NODEPIN"
@@ -379,7 +393,8 @@ python3 "$REPO/d2k8s/d2k8s.py" \
 
 # 5. inject manual perf env (Jaeger ES knobs + otelcol GOMEMLIMIT/resources [+GC])
 echo "=== [5] inject Jaeger/otelcol perf env ${GC:+(+gc=$GC)} ==="
-python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} || die "perf-env injection failed"
+python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} \
+  --reverse-truss "$REVERSE_TRUSS" --rt-leaf-reject "$RT_LEAF_REJECT" || die "perf-env injection failed"
 
 # 6. node pinning (d2k8s strips it -> must re-apply each regeneration) -----------
 #    If no pinning file exists for this build, generate the canonical rev2
