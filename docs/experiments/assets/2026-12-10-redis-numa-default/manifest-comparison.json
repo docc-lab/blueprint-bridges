@@ -1,5 +1,5 @@
 {
-  "baseline": "/storage/tomislav/spikediag-20261210T1348Z",
+  "baseline": "/storage/$USER/spikediag-20261210T1348Z",
   "changes": [
     "namespace",
     "generated annotations",

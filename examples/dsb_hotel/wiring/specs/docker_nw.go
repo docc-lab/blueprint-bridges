@@ -1,6 +1,6 @@
 package specs
 
-// Tomislav-RetCtx: ZERO-WORK Hotel Reservation (user 2026-09-24: no-work hotel sweep). Identical
+// RetCtx: ZERO-WORK Hotel Reservation (user 2026-09-24: no-work hotel sweep). Identical
 // topology, backends (wired, never touched), gRPC/HTTP deployment, instrumentation and Go runtime to
 // makeHotelSpec, but the services come from workflow/hotelnw, which keeps every interface and
 // inter-service call and removes database, cache and compute work. Pick with -s docker_<kind>_es_nw.

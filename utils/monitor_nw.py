@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: durable file-based progress for the zero-work ramp; no workload traffic."""
+"""RetCtx: durable file-based progress for the zero-work ramp; no workload traffic."""
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
-REPO = Path('/users/tomislav/blueprint-docc-mod')
+REPO = Path(os.environ.get('BLUEPRINT_REPO', Path.home() / 'blueprint-bridges'))  # this file is copied into campaign directories
 sys.path.insert(0, str(REPO / 'utils'))
 from prepare_dsb_sn_e2e import write_json
 
@@ -24,7 +25,7 @@ def main():
     seen = set()
     missing_process_ticks = 0
     while True:
-        # Tomislav-RetCtx: the runner writes run-status.json only after its first deploy
+        # RetCtx: the runner writes run-status.json only after its first deploy
         # starts, so a monitor launched alongside it must wait rather than die.
         try:
             status = json.loads((ROOT / 'run-status.json').read_text())
@@ -54,7 +55,7 @@ def main():
                     'completed_requests': sum(r['completed_requests'] for r in rows),
                     'non_2xx_3xx': sum(r['non_2xx_3xx'] for r in rows), 'latest_point': latest}
         write_json(ROOT / 'progress.json', progress)
-        lines = ['# Tomislav-RetCtx: zero-work (no-work) ramp', '', f"Updated: {progress['updated']}", '',
+        lines = ['# RetCtx: zero-work (no-work) ramp', '', f"Updated: {progress['updated']}", '',
                  f"State: {status['state']}; {len(rows)}/{total_points} points, {len(complete_runs)}/{total_runs} ramps complete.",
                  f"Current case/stage: {status.get('case', '-')}/{status.get('stage', '-')} offered {status.get('offered_rps', '-')}", '',
                  'snnw zero-work services, passthrough collectors 1 CPU/4GiB, CPD 2-6 inverse_depth, leaf rejection; 500-14000 step 500, 30 s/point, N=1.', '']

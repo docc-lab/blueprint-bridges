@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-11-09: "You need to figure out what is causing this"): INTERVENTION for the latency-spike
+"""RetCtx (user 2026-11-09: "You need to figure out what is causing this"): INTERVENTION for the latency-spike
 investigation. Removes the CPU LIMIT (the CFS quota) from the named deployments of a derived, fitted root and keeps
 their CPU request, so placement and scheduling stay exactly as fit_cluster_8core_sn.py made them; only the quota that
 throttles the container goes. Refreshes build-complete.json's manifest hash (run_dsb_sn_nw.deploy verifies it) and

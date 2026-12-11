@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: audit repeated complete ramps and draw their mean with sample SD."""
+"""RetCtx: audit repeated complete ramps and draw their mean with sample SD."""
 
 import argparse
 import csv
@@ -199,14 +199,14 @@ def plot(root, points, repetitions):
     assert svg.attrib['width'] == '316.8pt' and svg.attrib['height'] == '151.2pt'
     with Image.open(root / 'throughput-combined.png') as raster:
         assert raster.size == (1320, 630)
-    write(root / 'figure-settings.json', {'annotation': 'Tomislav-RetCtx: complete measured grids; mean and sample SD across repetitions.',
+    write(root / 'figure-settings.json', {'annotation': 'RetCtx: complete measured grids; mean and sample SD across repetitions.',
         'width_inches': 4.4, 'height_inches': 2.1, 'png_dpi': 300, 'fonts_points': fonts,
         'shared_y_label': True, 'independent_y_scales': True, 'points_source': 'averaged-points.json'})
 
 
 def report(root, manifest, rows, totals, summaries):
     lines = ['# Complete collector ramps with memory protection', '',
-        'Tomislav-RetCtx: one collector, one CPU, 4 GiB/no swap; OTLP/gRPC → memory_limiter → batch → protobuf file export to /dev/null. '
+        'RetCtx: one collector, one CPU, 4 GiB/no swap; OTLP/gRPC → memory_limiter → batch → protobuf file export to /dev/null. '
         'The memory limiter checks every 100ms, with a 3,072 MiB hard threshold and 512 MiB spike allowance. '
         'GOMEMLIMIT=2400MiB, GOMAXPROCS=1, GOGC=100. Collector batch target/max: 8,192 spans; batch timeout and file flush: 200ms.', '',
         f'Each variant completes all 16 zero-attribute rates (100k–1.6M in 100k increments) and all 20 ten-attribute rates '

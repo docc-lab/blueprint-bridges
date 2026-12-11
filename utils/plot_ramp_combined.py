@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-09-25): several apps' n=5 ramps stacked into ONE figure: one row per app (delivered | mean |
+"""RetCtx (user 2026-09-25): several apps' n=5 ramps stacked into ONE figure: one row per app (delivered | mean |
 p99), one legend at the top, one x-axis label at the bottom; each row keeps its own x range and latency caps. Data, pooling,
 error bars and styling are plot_ramp_n1.py's (imported), so each row is identical to that app's single figure.
 usage: plot_ramp_combined.py --config rows.json --out PREFIX
@@ -19,7 +19,7 @@ W, H, FS = base.W, base.H, base.FS
 plt.rcParams.update({'font.size': FS, 'axes.labelsize': FS, 'xtick.labelsize': FS, 'ytick.labelsize': FS, 'legend.fontsize': FS,
                      'font.family': 'sans-serif', 'axes.linewidth': .6, 'xtick.major.width': .6, 'ytick.major.width': .6,
                      'pdf.fonttype': 42, 'svg.fonttype': 'none'})
-# Tomislav-RetCtx (user 2026-09-25): the LaTeX caption names the rows; only a short tag (row 'short', e.g. SN / HR) after
+# RetCtx (user 2026-09-25): the LaTeX caption names the rows; only a short tag (row 'short', e.g. SN / HR) after
 # the first panel letter of each row, no row-label strip
 top_in, bottom_in, gap_in, label_in = .2, .36, .30, 0
 nrow = len(rows); fig_h = nrow * H + (nrow - 1) * gap_in + top_in + bottom_in

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: overlay no-work ramps from several roots (e.g. old vs rebuilt SB).
+"""RetCtx: overlay no-work ramps from several roots (e.g. old vs rebuilt SB).
 
 Usage: plot_dsb_sn_nw_compare.py --out DIR --series "LABEL=ROOT:CASE[:dashed]" ...
 Writes nw-compare.{pdf,svg,png}: mean, p99 and completed throughput vs offered rate.

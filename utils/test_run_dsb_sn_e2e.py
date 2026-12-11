@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: protect latency parsing and counter resets in real ramps."""
+"""RetCtx: protect latency parsing and counter resets in real ramps."""
 import unittest
 
 from run_dsb_sn_e2e import counter_deltas, parse_wrk, prometheus

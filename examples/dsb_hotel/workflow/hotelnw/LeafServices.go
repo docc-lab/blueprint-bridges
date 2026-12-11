@@ -1,6 +1,6 @@
 package hotelnw
 
-// Tomislav-RetCtx: zero-work leaf services (no downstream calls in the real app either). Same
+// RetCtx: zero-work leaf services (no downstream calls in the real app either). Same
 // interfaces and constructor signatures as hotelreservation; the database / cache handles are
 // accepted so the wiring (and so the deployment topology) is unchanged, and never used.
 

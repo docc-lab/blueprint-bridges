@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: the e2e three-panel figure (mean, p99, successful req/s; mean +- sd over
+"""RetCtx: the e2e three-panel figure (mean, p99, successful req/s; mean +- sd over
 repetitions) drawn from several roots' analysis/curves.json so variants from different
 campaigns share one set of axes.
 

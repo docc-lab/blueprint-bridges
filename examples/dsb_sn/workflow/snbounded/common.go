@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: snbounded is the Blueprint DeathStarBench Social Network workflow (package socialnetwork) rewritten
+// RetCtx: snbounded is the Blueprint DeathStarBench Social Network workflow (package socialnetwork) rewritten
 // to match upstream DeathStarBench (commit 6ecb097, 2024-06-27, socialNetwork/) operation for operation (user
 // 2026-11-06: "Make the blueprint implementation MATCH UPSTREAM COMPLETELY"; timelines grow without limit exactly as
 // upstream's do). Every function names the upstream lines it implements. What Blueprint itself replaces and this
@@ -28,7 +28,7 @@ import (
 )
 
 // From: https://gist.github.com/tsilvers/085c5f39430ced605d970094edf167ba
-// Tomislav-RetCtx: upstream GetMachineId (UserService/UserHandler.h, the function after HashMacAddressPid) returns the
+// RetCtx: upstream GetMachineId (UserService/UserHandler.h, the function after HashMacAddressPid) returns the
 // last three hex digits, zero-padded, of a 16-bit hash of the MAC address, so an id is always 3 + 10 + 3 = 16 hex digits.
 // The hash itself stays the Blueprint port's: upstream's HashMacAddressPid indexes the MAC string up to the length of
 // MAC+pid, reading past its end, which has no defined result to reproduce.
@@ -67,7 +67,7 @@ func GetMachineID() string {
 var letterRunes = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 // Converts a json-encoded string to a bson.D document to be used as arguments for one of the other NoSQLDatabase functions
-// Tomislav-RetCtx: kept from the Blueprint port; snbounded builds its queries as bson.D directly, as upstream builds
+// RetCtx: kept from the Blueprint port; snbounded builds its queries as bson.D directly, as upstream builds
 // them with BSON_APPEND/BCON_NEW.
 func parseNoSQLDBQuery(query string) (bson.D, error) {
 	return handleFormats(query)
@@ -118,7 +118,7 @@ func handleFormats(jsonQuery string) (bdoc bson.D, err error) {
 	return
 }
 
-// Tomislav-RetCtx: lastHex is upstream's formatting of id fields (UniqueIdHandler.h lines 81-101, UserHandler.h lines
+// RetCtx: lastHex is upstream's formatting of id fields (UniqueIdHandler.h lines 81-101, UserHandler.h lines
 // 255-274): the value in hex, keeping the last n digits (erase from the front) or zero-padding to n.
 func lastHex(value int64, n int) string {
 	text := strconv.FormatInt(value, 16)
@@ -128,7 +128,7 @@ func lastHex(value int64, n int) string {
 	return strings.Repeat("0", n-len(text)) + text
 }
 
-// Tomislav-RetCtx: ensureIndex is upstream's start-up loop `while (!r) { r = CreateIndex(...); if (!r) sleep(1); }`
+// RetCtx: ensureIndex is upstream's start-up loop `while (!r) { r = CreateIndex(...); if (!r) sleep(1); }`
 // (UserTimelineService.cpp lines 98-105; the same loop in SocialGraphService.cpp, PostStorageService.cpp,
 // UserService.cpp, UrlShortenService.cpp) around CreateIndex (utils_mongodb.h, from line 49): an ascending, optionally
 // unique, single-field index, retried once a second until it exists. A backend without CreateIndex is reported and
@@ -142,7 +142,7 @@ func ensureIndex(db backend.NoSQLDatabase, dbName, collectionName, field string,
 			if err != nil {
 				return err
 			}
-			// Tomislav-RetCtx: CreateIndex is outside backend.NoSQLCollection; the MongoDB plugin's collection is reached
+			// RetCtx: CreateIndex is outside backend.NoSQLCollection; the MongoDB plugin's collection is reached
 			// through its concrete type (an interface declared in this package could be matched by Blueprint's workflow
 			// parser as a backend client's service interface).
 			creator, ok := collection.(*mongodb.MongoCollection)
@@ -166,7 +166,7 @@ func ensureIndex(db backend.NoSQLDatabase, dbName, collectionName, field string,
 	}
 }
 
-// Tomislav-RetCtx: legacyJSON renders a BSON document exactly as libbson's bson_as_json (legacy extended JSON) does,
+// RetCtx: legacyJSON renders a BSON document exactly as libbson's bson_as_json (legacy extended JSON) does,
 // which is what upstream caches for a post (PostStorageHandler.h lines 292, 531): "{ " + `"key" : value` pairs joined
 // by ", " + " }" (an empty document is "{  }"), arrays "[ " ... " ]" ("[  ]" when empty), ObjectId as
 // { "$oid" : "<hex>" }, integers as plain numbers, strings with '"', '\' and control characters escaped and every other

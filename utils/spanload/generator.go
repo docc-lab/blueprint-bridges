@@ -88,7 +88,7 @@ func doExport(ctx context.Context, c config, client sender, builder *batchBuilde
 	}
 }
 
-// Tomislav-RetCtx: finite rates use one open-loop scheduler. Full queues drop
+// RetCtx: finite rates use one open-loop scheduler. Full queues drop
 // scheduled work visibly instead of silently slowing the offered-rate ramp.
 // At rate 0 workers send as fast as synchronous exports permit (no queue).
 func runPhase(parent context.Context, c config, p profile, clients []sender, prefix [8]byte, sequence *atomic.Uint64, phase int, kind string, rate float64, duration time.Duration, progress func(phaseResult)) phaseResult {

@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: focused checks for the zero-work ramp helpers."""
+"""RetCtx: focused checks for the zero-work ramp helpers."""
 import unittest
 
 from prepare_dsb_sn_nw import (BACKEND_TUNING, CASES, COLLECTOR_PROFILES, case_name, collector_config,

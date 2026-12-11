@@ -112,7 +112,7 @@ func (s *httpSender) Export(ctx context.Context, request *collector.ExportTraceS
 	if err != nil {
 		return nil, 0, &exportError{"marshal", err}
 	}
-	// Tomislav-RetCtx: no application retries. GetBody is cleared so net/http
+	// RetCtx: no application retries. GetBody is cleared so net/http
 	// cannot replay an export after a redirect or a stale-connection failure.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
 	if err != nil {

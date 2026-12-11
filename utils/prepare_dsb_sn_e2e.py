@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: prepare isolated, reproducible Social Network ramp manifests.
+"""RetCtx: prepare isolated, reproducible Social Network ramp manifests.
 
 Uses the existing wiring/build scripts; does not modify application services.
 Preparation does not apply Kubernetes resources or start workload traffic.
@@ -37,7 +37,7 @@ def environment(container, values):
 
 
 def collector_config(kind, variant):
-    # Tomislav-RetCtx: identical thresholds, batching and downstream export;
+    # RetCtx: identical thresholds, batching and downstream export;
     # the bridge receiver must retain the SDK's bridges-priority metadata.
     receiver = {'protocols': {'grpc': {'endpoint': '0.0.0.0:4317', 'include_metadata': True}}}
     config = {

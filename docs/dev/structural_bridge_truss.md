@@ -1,4 +1,4 @@
-# Tomislav-RetCtx: S-Bridge on the CG-Bridge core
+# RetCtx: S-Bridge on the CG-Bridge core
 
 Written 2026-09-15. Replaces the S-Bridge's former ordinal-plus-parent-fingerprint
 chain with the paper's design (bridges.pdf §3.4, Figure 4): the CG-Bridge

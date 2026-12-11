@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: n=1 ramp figure (2x2, 2.2 in cells, 8 pt minimum) for one app on the current stack:
+"""RetCtx: n=1 ramp figure (2x2, 2.2 in cells, 8 pt minimum) for one app on the current stack:
 (a) delivered vs offered, (b) mean latency, (c) p99 latency (no loss panel: user 2026-09-24).
 Loss, HotelReservation: exact trace census from ClickHouse (<point>/trace-census.json): vanilla broken traces;
 bridges LP-only (reconstructable) traces and broken traces (checkpoint lost; 0 at every rate in the 2026-09-24 sweep).
@@ -26,10 +26,10 @@ def _point(f):
     d['_dir'] = os.path.dirname(f)
     return d
 
-EXCLUDE = []  # Tomislav-RetCtx: repetition directories left out on request (--exclude), printed and recorded with the figure
+EXCLUDE = []  # RetCtx: repetition directories left out on request (--exclude), printed and recorded with the figure
 
 def case_dirs(roots, kind):
-    """Tomislav-RetCtx (2026-09-24): every repetition of a kind (run/NN-<kind>, one fresh deployment each) across the
+    """RetCtx (2026-09-24): every repetition of a kind (run/NN-<kind>, one fresh deployment each) across the
     given roots, in root order; the first directory's rates are the grid. Directories matching an EXCLUDE substring
     (e.g. 'retctx-snrw-final-nt-20260924T163105Z/run/05-nt') are left out."""
     roots = [roots] if isinstance(roots, str) else roots
@@ -54,7 +54,7 @@ def pooled_q(wins, q):
     return grid[lo]
 
 def pool_p99(wins, q=.99, n_boot=200, seed=7):
-    """Tomislav-RetCtx: pooled quantile of wrk2 spectra (pool_latency.pooled's rule: the smallest spectrum value whose
+    """RetCtx: pooled quantile of wrk2 spectra (pool_latency.pooled's rule: the smallest spectrum value whose
     request-weighted pooled CDF reaches q, each window's CDF linear between its spectrum rows) and a bootstrap 5-95 %
     band over windows, vectorized: each spectrum is parsed once; a resample's quantile only considers grid values of
     the windows it drew. Returns (pooled, lo, hi)."""
@@ -75,7 +75,7 @@ def pool_p99(wins, q=.99, n_boot=200, seed=7):
     return quantile(np.ones(len(wins))), boots[int(.05 * n_boot)], boots[int(.95 * n_boot) - 1]
 
 def mean_band(res, n_boot=200, seed=7):
-    """Tomislav-RetCtx: bootstrap 5-95 % band of the request-weighted mean latency over runs (windows)."""
+    """RetCtx: bootstrap 5-95 % band of the request-weighted mean latency over runs (windows)."""
     import numpy as np
     rq = np.array([r['completed_requests'] for r in res], float); mm = np.array([r['mean_ms'] for r in res], float)
     idx = np.random.default_rng(seed).integers(0, len(res), (n_boot, len(res)))
@@ -120,13 +120,13 @@ def points(case_dirs):
 def hplp(case_dir, full=None):
     """per offered rate: (LP lost % of LP, HP lost at agents, HP share %) or vanilla spans lost %"""
     here = os.path.dirname(os.path.abspath(__file__))
-    tool = os.environ.get('HPLP', '/tmp/claude-20002/-users-tomislav/6693a286-50fe-4f08-88f4-79a32690db39/scratchpad/snnw_hplp.py')
+    tool = os.environ.get('HPLP') or sys.exit('set HPLP to the path of snnw_hplp.py (span-loss analysis script)')
     per = []  # one dict per run: each repetition's case directory, then its <case>/pass-kk
     for d in [x for c in ([case_dir] if isinstance(case_dir, str) else case_dir) for x in [c] + sorted(glob.glob(f'{c}/pass-*'))]:
         res = {}
         for l in subprocess.run([sys.executable, tool, d] + ([full] if full else []), capture_output=True, text=True).stdout.splitlines():
             r = int(l.split(':')[0]); lp = re.search(r'LP lost +([\d.]+)%', l); va = re.search(r'before agents +([\d.]+)%', l)
-            # Tomislav-RetCtx (2026-09-24): HP lost = SDK + agents (the helper now reports both; LP lost includes SDK drops)
+            # RetCtx (2026-09-24): HP lost = SDK + agents (the helper now reports both; LP lost includes SDK drops)
             hp = re.search(r'HP lost: SDK (\d+), agents (\d+)', l) or re.search(r'HP lost at agents (\d+)', l); sh = re.search(r'HP share (\d+)%', l)
             res[r] = (float(lp.group(1)) if lp else float(va.group(1)), sum(int(x) for x in hp.groups()) if hp else None, int(sh.group(1)) if sh else None)
         per.append(res)
@@ -143,7 +143,7 @@ def hplp(case_dir, full=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--app', choices=('hotel', 'sn'), default=None, help='(unused; kept for older command lines)')
-    # Tomislav-RetCtx (2026-09-24): ROOTs; every repetition (run/NN-<kind>) and pass in them is pooled, the first root's
+    # RetCtx (2026-09-24): ROOTs; every repetition (run/NN-<kind>) and pass in them is pooled, the first root's
     # first repetition defines the grid
     ap.add_argument('--nt', nargs='+', required=True); ap.add_argument('--v', nargs='+', required=True); ap.add_argument('--bridges', nargs='+', required=True)
     ap.add_argument('--out', required=True); ap.add_argument('--title', default='')
@@ -161,7 +161,7 @@ def main():
         ns = [len(p.get('_runs', [p])) for p in data[k]]
         print(f'{k}: {len(dirs[k])} repetition dirs, runs per rate {min(ns)}-{max(ns)}, rates {len(ns)}')
     xmax = max(p['offered_rps'] for k in ORDER for p in data[k]) / 1000
-    # Tomislav-RetCtx (user 2026-09-24): no loss panel -- one row: (a) delivered, (b) mean, (c) p99; 2.2 x 1.55 in cells
+    # RetCtx (user 2026-09-24): no loss panel -- one row: (a) delivered, (b) mean, (c) p99; 2.2 x 1.55 in cells
     top_in, bottom_in = .2, .36
     fig, axs = plt.subplots(1, 3, figsize=(3 * W, H + top_in + bottom_in))
     fig.subplots_adjust(left=.075, right=.99, top=1 - top_in / (H + top_in + bottom_in), bottom=bottom_in / (H + top_in + bottom_in), wspace=.36)
@@ -172,7 +172,7 @@ def main():
         ax_t.plot(xs, [p['completed_rps'] / 1000 for p in data[k]], **kw)
         ax_m.plot(xs, [p['mean_ms'] for p in data[k]], **kw)
         ax_p.plot(xs, [p['p99_ms'] for p in data[k]], **kw)
-        # Tomislav-RetCtx (user 2026-09-24): error bars (not shaded bands) on mean AND p99 -- bootstrap 5-95 % over runs
+        # RetCtx (user 2026-09-24): error bars (not shaded bands) on mean AND p99 -- bootstrap 5-95 % over runs
         for ax, stat, bkey in ((ax_m, 'mean_ms', '_mband'), (ax_p, 'p99_ms', '_band')):
             band = [(x, p[stat], p[bkey]) for x, p in zip(xs, data[k]) if p.get(bkey)]
             if band:
@@ -180,7 +180,7 @@ def main():
                             fmt='none', ecolor=COLORS[k], elinewidth=.6, capsize=1.3, capthick=.6, zorder=2)
     ax_t.plot([0, xmax], [0, xmax], color='#BBBBBB', lw=.6, ls='--', zorder=0)
     ax_t.set_ylabel('delivered (k req/s)'); ax_t.set_ylim(0, None)
-    # Tomislav-RetCtx (user 2026-09-24): never log-scale latency; linear, capped so the pre-knee region is readable
+    # RetCtx (user 2026-09-24): never log-scale latency; linear, capped so the pre-knee region is readable
     for ax, lab, top in ((ax_m, 'mean latency (ms)', a.ymax_mean), (ax_p, 'p99 latency (ms)', a.ymax_p99)):
         ax.set_ylabel(lab); ax.set_ylim(0, top)
     for ax, tag in zip(axs.flat, 'abc'):

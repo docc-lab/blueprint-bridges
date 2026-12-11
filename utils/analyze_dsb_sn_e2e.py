@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: audit raw real-application ramps and plot paired repetitions."""
+"""RetCtx: audit raw real-application ramps and plot paired repetitions."""
 import argparse
 import base64
 from collections import Counter, defaultdict
@@ -128,7 +128,7 @@ def inspect_traces(path, kind):
             if not payloads:
                 continue
             counts['reverse_checkpoint_spans'] += 1
-            # Tomislav-RetCtx: reads the packed `_rc` envelope and the legacy JSON
+            # RetCtx: reads the packed `_rc` envelope and the legacy JSON
             # `bridges.checkpoint` one alike, so roots captured before 2026-09-19
             # still analyse unchanged.
             segments = [seg for payload in payloads for seg in retctx_wire.decode_envelope(payload)]
@@ -188,7 +188,7 @@ def verify_raw(point, result):
     assert result['p99_ms'] <= result['max_ms'] + tolerance
     stderr = (point / 'wrk.stderr').read_text()
     seeds = re.findall(r'init: final thread_id=(\d+), base_seed=(\d+)', stderr)
-    # Tomislav-RetCtx (2026-10-29): only compose-post.lua (social network) reports its per-thread
+    # RetCtx (2026-10-29): only compose-post.lua (social network) reports its per-thread
     # seeding on stderr; search-hotels.lua seeds the same way but prints nothing, so the check
     # applies to points whose wrk command ran compose-post.lua (command.json records the argv).
     script = next((a for a in json.loads((point / 'command.json').read_text())['argv'] if a.endswith('.lua')), '')

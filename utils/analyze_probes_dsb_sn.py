@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-11-05): CPU per request at the fixed-rate probe points of a ramp root
+"""RetCtx (user 2026-11-05): CPU per request at the fixed-rate probe points of a ramp root
 (run_dsb_sn_nw.probe: <case>/probe-pre and <case>/probe-post), from the kubelet /stats/summary snapshots the runner
 stores in <point>/before|after/node-node-N.txt.gz. Reports, per case: completed rate and p50/p99 of each probe, CPU
 milliseconds per request summed over application services, databases and caches, tracing agents, the gateway and the
@@ -57,7 +57,7 @@ def group_of(base):
         return 'gateway'
     if base.startswith(('clickhouse', 'jaeger', 'elasticsearch', 'shim')):
         return 'trace store'
-    # Tomislav-RetCtx: calico-node, kube-proxy, metallb speaker, coredns, the registry, ...: cluster plumbing whose
+    # RetCtx: calico-node, kube-proxy, metallb speaker, coredns, the registry, ...: cluster plumbing whose
     # mostly fixed CPU is not a cost of the application or of tracing; kept apart so it does not pollute either.
     return 'cluster system'
 

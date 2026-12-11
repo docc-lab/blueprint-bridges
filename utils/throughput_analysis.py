@@ -2,7 +2,7 @@ import glob, os, statistics
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-RUNS = "/users/tomislav/runs"
+RUNS = os.environ.get("RUNS", os.path.expanduser("~/runs"))
 RPS = [2000+200*i for i in range(16)]
 COLORS = {'vanilla':'tab:blue','pbridge':'tab:red','cgpb':'tab:green','sbridge':'tab:purple'}
 

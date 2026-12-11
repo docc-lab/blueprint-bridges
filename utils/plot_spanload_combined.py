@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: the spanload dense-ramp 'throughput-combined' figure (No semconv | 10 semconv, one marker style per
+"""RetCtx: the spanload dense-ramp 'throughput-combined' figure (No semconv | 10 semconv, one marker style per
 variant) redrawn from the artifact's averaged-points.json at a chosen height, same width. The styling is copied from
 analyze_spanload_suite.plot() in the artifact directory; margins are kept constant in INCHES (not figure fractions), so
 a shorter figure squishes only the plot area. Writes <name>.{pdf,svg,png} next to the original; the artifact is untouched."""
@@ -65,7 +65,7 @@ def main():
         legend.get_frame().set_linewidth(.5)
         fig.canvas.draw()
         renderer = fig.canvas.get_renderer()
-        # Tomislav-RetCtx (user 2026-09-25: too much whitespace at the top): move the axes top up until the panel titles sit
+        # RetCtx (user 2026-09-25: too much whitespace at the top): move the axes top up until the panel titles sit
         # 3 px (0.01 in) below the figure edge; the other margins are unchanged
         gap = fig.bbox.height - max(ax.title.get_window_extent(renderer).y1 for ax in axes)
         fig.subplots_adjust(top=top + (gap - 3) / fig.bbox.height)

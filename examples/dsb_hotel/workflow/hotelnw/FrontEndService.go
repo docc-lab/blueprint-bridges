@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Tomislav-RetCtx: the front end is already pure orchestration (argument checks + downstream calls),
+// RetCtx: the front end is already pure orchestration (argument checks + downstream calls),
 // so it is the hotelreservation front end unchanged; only its downstream services are zero-work.
 // FrontEndService implements the front end server from the hotel reservation application
 type FrontEndService interface {

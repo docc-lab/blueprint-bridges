@@ -110,10 +110,10 @@ this deployment.
 
 On the experiment head node:
 
-* `/storage/tomislav/socialnet-ssd-ramp-20261210`: fixed-interval sweep.
+* `/storage/$USER/socialnet-ssd-ramp-20261210`: fixed-interval sweep.
   * `interrupted-fine-02800` is a point killed after its load finished but before its
     diagnostics were saved. It was re-measured from fresh state as `fine-02800`.
-* `/storage/tomislav/socialnet-ssd-ramp-poisson-20261210`: Poisson sweep.
+* `/storage/$USER/socialnet-ssd-ramp-poisson-20261210`: Poisson sweep.
   * `WRK_GENERATOR` in `state/controller.py` is the only change.
 
 Each directory holds `protocol.json`, image-pinned manifests, source hashes, `REPRODUCTION.txt`,

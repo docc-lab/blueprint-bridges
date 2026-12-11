@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # Per-step snapshot ramp driver.
 # Replaces utils/run_dsb_sn_ramp.sh with one that captures full counter
 # state before and after each wrk step, so we get per-step deltas of
@@ -28,7 +31,7 @@ LOG="$OUT_DIR/ramp.log"
 SUMMARY="$OUT_DIR/summary.tsv"
 
 POD_LABEL="io.kompose.service=otelcol-${VARIANT}-ctr"
-LUA=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua
+LUA=$BP_REPO/examples/dsb_sn/scripts/compose-post.lua
 
 echo -e "time\tphase\tstep_rps\tcategory\tsource\tmetric\tvalue" > "$SNAP"
 echo -e "step_rps\tachieved_rps\tmean_ms\tp99_ms\tnon_2xx" > "$SUMMARY"

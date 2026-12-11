@@ -1,6 +1,6 @@
 package specs
 
-// Tomislav-RetCtx: snbounded variants: the real-work Social Network wiring of docker.go / docker_nt.go with the
+// RetCtx: snbounded variants: the real-work Social Network wiring of docker.go / docker_nt.go with the
 // user and post caches on memcached, as upstream DeathStarBench deploys them (user-memcached, post-storage-memcached;
 // social-graph, user-timeline and home-timeline caches stay on Redis, as upstream's), otherwise unchanged, backed by
 // the `snbounded` workflow package (examples/dsb_sn/workflow/snbounded), which reimplements upstream DeathStarBench's
@@ -88,7 +88,7 @@ func makeDockerSpecBD(spec wiring.WiringSpec, suffix, configPath string, useES b
 
 	applyDockerDefaults := func(serviceName string) string {
 		retries.AddRetries(spec, serviceName, 3)
-		// Tomislav-RetCtx: gRPC services are traced with gRPC interceptors; build with
+		// RetCtx: gRPC services are traced with gRPC interceptors; build with
 		// OT_GRPC_MODE=wrapper to get the old wrapper services instead.
 		opentelemetry.InstrumentGRPC(spec, serviceName, trace_collector)
 		grpc.Deploy(spec, serviceName)
@@ -99,7 +99,7 @@ func makeDockerSpecBD(spec wiring.WiringSpec, suffix, configPath string, useES b
 	applyHTTPDefaults := func(serviceName string, collector string) string {
 		retries.AddRetries(spec, serviceName, 3)
 		clientpool.Create(spec, serviceName, 100)
-		// Tomislav-RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
+		// RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
 		opentelemetry.InstrumentHTTP(spec, serviceName, collector)
 		http.Deploy(spec, serviceName)
 		goproc.Deploy(spec, serviceName)
@@ -107,9 +107,9 @@ func makeDockerSpecBD(spec wiring.WiringSpec, suffix, configPath string, useES b
 	}
 
 	// Backends
-	user_cache := memcached.Container(spec, sn("user_cache")) // Tomislav-RetCtx: upstream user-memcached (DeathStarBench socialNetwork/docker-compose.yml)
+	user_cache := memcached.Container(spec, sn("user_cache")) // RetCtx: upstream user-memcached (DeathStarBench socialNetwork/docker-compose.yml)
 	user_db := mongodb.Container(spec, sn("user_db"))
-	post_cache := memcached.Container(spec, sn("post_cache")) // Tomislav-RetCtx: upstream post-storage-memcached (DeathStarBench socialNetwork/docker-compose.yml)
+	post_cache := memcached.Container(spec, sn("post_cache")) // RetCtx: upstream post-storage-memcached (DeathStarBench socialNetwork/docker-compose.yml)
 	post_db := mongodb.Container(spec, sn("post_db"))
 	social_cache := redis.Container(spec, sn("social_cache"))
 	social_db := mongodb.Container(spec, sn("social_db"))
@@ -146,7 +146,7 @@ func makeDockerSpecBD(spec wiring.WiringSpec, suffix, configPath string, useES b
 	containers = append(containers, applyDockerDefaults(uniqueId_service))
 	allServices = append(allServices, uniqueId_service)
 
-	// Tomislav-RetCtx: the social graph calls the user service (GetUserId) and the user service calls the social graph
+	// RetCtx: the social graph calls the user service (GetUserId) and the user service calls the social graph
 	// (InsertUser), as upstream's; the user service is named here before it is defined (a cycle over gRPC).
 	socialgraph_service := workflow.Service[snbounded.SocialGraphService](spec, sn("socialgraph_service"), social_cache, social_db, sn("user_service"))
 	containers = append(containers, applyDockerDefaults(socialgraph_service))
@@ -232,9 +232,9 @@ func makeDockerSpecNTBD(spec wiring.WiringSpec, suffix, configPath string, useES
 	}
 
 	// Backends
-	user_cache := memcached.Container(spec, sn("user_cache")) // Tomislav-RetCtx: upstream user-memcached (DeathStarBench socialNetwork/docker-compose.yml)
+	user_cache := memcached.Container(spec, sn("user_cache")) // RetCtx: upstream user-memcached (DeathStarBench socialNetwork/docker-compose.yml)
 	user_db := mongodb.Container(spec, sn("user_db"))
-	post_cache := memcached.Container(spec, sn("post_cache")) // Tomislav-RetCtx: upstream post-storage-memcached (DeathStarBench socialNetwork/docker-compose.yml)
+	post_cache := memcached.Container(spec, sn("post_cache")) // RetCtx: upstream post-storage-memcached (DeathStarBench socialNetwork/docker-compose.yml)
 	post_db := mongodb.Container(spec, sn("post_db"))
 	social_cache := redis.Container(spec, sn("social_cache"))
 	social_db := mongodb.Container(spec, sn("social_db"))
@@ -271,7 +271,7 @@ func makeDockerSpecNTBD(spec wiring.WiringSpec, suffix, configPath string, useES
 	containers = append(containers, applyDockerDefaults(uniqueId_service))
 	allServices = append(allServices, uniqueId_service)
 
-	// Tomislav-RetCtx: the social graph calls the user service (GetUserId) and the user service calls the social graph
+	// RetCtx: the social graph calls the user service (GetUserId) and the user service calls the social graph
 	// (InsertUser), as upstream's; the user service is named here before it is defined (a cycle over gRPC).
 	socialgraph_service := workflow.Service[snbounded.SocialGraphService](spec, sn("socialgraph_service"), social_cache, social_db, sn("user_service"))
 	containers = append(containers, applyDockerDefaults(socialgraph_service))

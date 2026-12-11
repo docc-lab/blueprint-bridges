@@ -1,4 +1,4 @@
-# Tomislav-RetCtx: collector-only benchmark fixture. Ports are isolated from
+# RetCtx: collector-only benchmark fixture. Ports are isolated from
 # the app deployment. The launch command must enforce CPU/memory limits.
 receivers:
   otlp:

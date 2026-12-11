@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: prepare a HotelReservation campaign SOURCE ROOT for the shared DSB tooling.
+"""RetCtx: prepare a HotelReservation campaign SOURCE ROOT for the shared DSB tooling.
 
 Produces the same layout prepare_dsb_sn_nw.py produces for Social Network (builds/<kind>/
 manifest.yaml + collector.yaml + case.json, cases.json, prepare-status.json) plus the files a
@@ -96,7 +96,7 @@ def finish_env(documents, kind):
 
 
 def prepare(root, collector_image, kinds, stamp, nowork=False):
-    # Tomislav-RetCtx: nowork = the zero-work variant (workflow/hotelnw, specs docker_<kind>_es_nw, app 'hotelnw':
+    # RetCtx: nowork = the zero-work variant (workflow/hotelnw, specs docker_<kind>_es_nw, app 'hotelnw':
     # same topology / backends / instrumentation, no DB/cache/compute; nothing is seeded).
     global APP, TRACKED_DIRS
     if nowork:
@@ -133,7 +133,7 @@ def prepare(root, collector_image, kinds, stamp, nowork=False):
         documents = [d for p in sorted((build / 'k8s').glob('*.yaml')) for d in yaml.safe_load_all(p.read_text())]
         configured = configure_manifests(documents, kind, 1.0, variant, collector_image, app['namespace'], app=APP)
         finish_env(configured, kind)
-        assert set_cache_args(configured, app) == 3  # Tomislav-RetCtx: memcached -c (dsb_apps cache_args)
+        assert set_cache_args(configured, app) == 3  # RetCtx: memcached -c (dsb_apps cache_args)
         (case / 'manifest.yaml').write_text(yaml.safe_dump_all(configured, sort_keys=False))
         config = collector_config(kind, variant, app=APP)
         (case / 'collector.yaml').write_text(yaml.safe_dump(config, sort_keys=False))
@@ -186,7 +186,7 @@ def prepare(root, collector_image, kinds, stamp, nowork=False):
     write_json(root / 'plan.json', plan)
     # monitor script travels with a campaign; take the SN one (app-agnostic progress file writer)
     shutil.copy2(REPO / 'utils' / 'monitor_nw.py' if (REPO / 'utils/monitor_nw.py').exists()
-                 else sorted(Path('/users/tomislav/deployments/dsb-sn').glob('retctx-nwe2e-*/monitor_nw.py'))[-1],
+                 else sorted((Path.home() / 'deployments/dsb-sn').glob('retctx-nwe2e-*/monitor_nw.py'))[-1],
                  root / 'monitor_nw.py')
     write_json(root / 'prepare-status.json', {'state': 'complete', 'cases': len(cases), 'app': APP})
     return cases

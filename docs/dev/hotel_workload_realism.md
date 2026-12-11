@@ -1,6 +1,6 @@
 # HotelReservation: a larger dataset and a request mix without changing the application
 
-Tomislav-RetCtx, 2026-10-29.  Background: the September campaigns drove HotelReservation with
+RetCtx, 2026-10-29.  Background: the September campaigns drove HotelReservation with
 SearchHandler only (`examples/dsb_hotel/scripts/search-hotels.lua`) against the constructors'
 stock data: 80 hotels on a diagonal line in San Francisco, rate plans for 27 of them, one
 reservation row, 501 users.  The workload's query box (lat 38.0235 +/- 0.2405, lon -122.095

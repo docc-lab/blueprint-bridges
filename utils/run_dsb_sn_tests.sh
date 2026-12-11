@@ -1,3 +1,6 @@
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 TARGET_BUILD=$1
 LOOP_COUNT=$2
 
@@ -18,7 +21,7 @@ for iternum in $(seq 0 $LOOP_COUNT); do
     echo
 
     sleep 120
-    cd /users/tomislav/blueprint-docc-mod/examples/dsb_sn
+    cd $BP_REPO/examples/dsb_sn
     kubectl delete -f build_$TARGET_BUILD/k8s/ --ignore-not-found=true
     sleep 60
     kubectl apply -f build_$TARGET_BUILD/k8s/
@@ -31,11 +34,11 @@ for iternum in $(seq 0 $LOOP_COUNT); do
     echo "--------------------------------------------------"
     echo
 
-    cd /users/tomislav/DeathStarBench/socialNetwork
-    python3 /users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port $NODEPORT
+    cd $SIBLINGS/DeathStarBench/socialNetwork
+    python3 $BP_REPO/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port $NODEPORT
     sleep 60
     RANDOM_SEED=42
-    wrk -t 1 -c 5 -d 100s -L -s /users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua http://10.10.1.1:$NODEPORT -R 100
+    wrk -t 1 -c 5 -d 100s -L -s $BP_REPO/examples/dsb_sn/scripts/compose-post.lua http://10.10.1.1:$NODEPORT -R 100
     sleep 60
     N=20
     for i in $(seq 5 $N); do
@@ -44,7 +47,7 @@ for iternum in $(seq 0 $LOOP_COUNT); do
         T=$((($C+9)/10))
         printf "\n\n"; echo "$((100*i)):"
         RANDOM_SEED=$((42*$iternum+$T*$i))
-        wrk -t $T -c $C -d 60s -L -s /users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua http://10.10.1.1:$NODEPORT -R $rps 2>&1 | grep -A 2 -e "Thread Stats" -e "Mean"
+        wrk -t $T -c $C -d 60s -L -s $BP_REPO/examples/dsb_sn/scripts/compose-post.lua http://10.10.1.1:$NODEPORT -R $rps 2>&1 | grep -A 2 -e "Thread Stats" -e "Mean"
         sleep 30
     done
 

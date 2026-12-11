@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: read the reverse-path (retCtx) payload off a stored span.
+"""RetCtx: read the reverse-path (retCtx) payload off a stored span.
 
 Three wire formats exist and all must stay readable, because every campaign run
 before 2026-09-19 used the first one and every run before 2026-10-29 the second:

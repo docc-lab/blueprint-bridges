@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: reject misleading live return-payload evidence."""
+"""RetCtx: reject misleading live return-payload evidence."""
 import base64
 import gzip
 import json
@@ -16,14 +16,14 @@ class ReturnAuditTests(unittest.TestCase):
         truss = bytes([depth]) + origin + b'\x01' + b'\x00' * (12 if oversized else 3)
         data = origin + b'\x04' + truss
         if packed or folded:
-            # Tomislav-RetCtx: the packed `_rc` envelope must satisfy exactly the same
+            # RetCtx: the packed `_rc` envelope must satisfy exactly the same
             # contract as the legacy JSON one, so the audit is run over both.
             body = (bytes([ttl]) if ttl is not None else b'') + data
             record = bytes([1 | (0x08 if ttl is not None else 0)]) + bytes([len(body)]) + body
             key = '_rc'
             envelope = base64.urlsafe_b64encode(b'\x01' + record).decode().rstrip('=')
             if folded:
-                # Tomislav-RetCtx (user 2026-10-29): the same envelope raw inside the checkpoint's
+                # RetCtx (user 2026-10-29): the same envelope raw inside the checkpoint's
                 # one `_br` attribute, uvarint(len(rc)) || rc || payload, stored as the base64
                 # text every bytes attribute becomes.
                 raw = b'\x01' + record
@@ -57,7 +57,7 @@ class ReturnAuditTests(unittest.TestCase):
                         self.inspect(**form, **args)
 
     def test_folded_br_without_reverse_context_or_from_an_older_capture_yields_nothing(self):
-        # Tomislav-RetCtx (2026-10-29): a checkpoint that took nothing over (0x00 prefix), and a
+        # RetCtx (2026-10-29): a checkpoint that took nothing over (0x00 prefix), and a
         # `_br` captured before the fold (no prefix: its leading depth varint must not pass for one).
         import retctx_wire
         payload = b'\x03' + bytes.fromhex('1234567890abcdef') + b'\x01\x00\x00\x00'

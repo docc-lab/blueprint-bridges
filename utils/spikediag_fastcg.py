@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (2026-11-09, spike investigation): fine-grained CFS sampler, run ON a node. Every INTERVAL seconds
+"""RetCtx (2026-11-09, spike investigation): fine-grained CFS sampler, run ON a node. Every INTERVAL seconds
 (default 0.01) it reads cpu.stat of every pod cgroup under /sys/fs/cgroup/kubepods.slice and appends one binary-free
 text line per pod whose counters changed:  <unix time> <pod uid> <usage_usec> <nr_periods> <nr_throttled> <throttled_usec>
 to /var/tmp/spikediag-fastcg.txt, until /var/tmp/spikediag.stop exists or DURATION seconds pass. New pods are picked

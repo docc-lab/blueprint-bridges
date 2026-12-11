@@ -2,7 +2,7 @@
 
 Snapshots of the cluster-specific controllers behind the December Social Network sweeps, so the
 results can be reproduced from the repository. The live copies, with raw results, are on the
-experiment head node under `/storage/tomislav/`.
+experiment head node under `/storage/$USER/`.
 
 | Directory | Campaign | Results |
 |---|---|---|

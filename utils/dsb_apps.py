@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: per-application constants for the DSB campaign tooling.
+"""RetCtx: per-application constants for the DSB campaign tooling.
 
 The prepare / build / derive / run / analyze scripts were written for Social Network. Every
 place where they assumed SN now reads this table through the campaign's `app` field (recorded
@@ -71,7 +71,7 @@ APPS = {
         'discovery': {'cpd_min': 2, 'cpd_max': 4, 'reverse_policy': 'depth_cubic'},
         'source_dir': 'examples/dsb_hotel',
         'seed': HOTEL_SEED,
-        # Tomislav-RetCtx (user 2026-09-23: the app must not fail requests): memcached 1.6's
+        # RetCtx (user 2026-09-23: the app must not fail requests): memcached 1.6's
         # default limit is 1024 connections. Blueprint's client (runtime/plugins/memcached,
         # gomemcache MaxIdleConns 1000, no cap on open connections) left 995 connections
         # established on reserv-cache at idle, so any concurrency burst got "ERROR Too many
@@ -82,22 +82,22 @@ APPS = {
 }
 
 
-# Tomislav-RetCtx: zero-work HotelReservation (examples/dsb_hotel/workflow/hotelnw): same deployment,
+# RetCtx: zero-work HotelReservation (examples/dsb_hotel/workflow/hotelnw): same deployment,
 # workload, spans per request and checkpoint policy as 'hotel'; the services touch no database, so
 # nothing is seeded and check_initialized has nothing to verify.
 APPS['hotelnw'] = dict(APPS['hotel'], seed={})
 
-# Tomislav-RetCtx: REAL-WORK Social Network on the no-work tooling (prepare_dsb_sn_nw.py --realwork): same
+# RetCtx: REAL-WORK Social Network on the no-work tooling (prepare_dsb_sn_nw.py --realwork): same
 # deployment, workload and checkpoint policy as 'sn'; the runner seeds the social graph after every deploy
 # (DeathStarBench init_social_graph.py, as run_dsb_sn_e2e.deploy_seed does).
 APPS['snrw'] = dict(APPS['sn'], seed={}, social_graph=True)
 
-# Tomislav-RetCtx (user 2026-11-05): BOUNDED real-work Social Network (examples/dsb_sn/workflow/snbounded, specs
+# RetCtx (user 2026-11-05): BOUNDED real-work Social Network (examples/dsb_sn/workflow/snbounded, specs
 # docker_<kind>_es_bd, prepare_dsb_sn_nw.py --bounded): same deployment, workload, seeding and checkpoint policy as
 # 'snrw', but every timeline is capped at TimelineCap = 128 posts. The runner pre-fills after the warm-up until every
 # posting user (compose-post.lua draws users 1..961) has at least that many posts, so the ramp starts at the steady
 # state and a request's cost no longer depends on how many posts came before it (run_dsb_sn_nw.prefill).
-# Tomislav-RetCtx (user 2026-11-06, match upstream): no userid service (the user and social-graph services call each other
+# RetCtx (user 2026-11-06, match upstream): no userid service (the user and social-graph services call each other
 # as upstream's), so 12 application services and 24 deployments (5 mongo, 3 redis, 2 memcached, jaeger, ES).
 APPS['snbd'] = dict(APPS['snrw'], app_services=12, deployments=24, prefill={'posts_per_user': 128, 'users': 961, 'rate': 800, 'margin': 1.5,
                                            'max_top_ups': 3, 'top_up_seconds': 60})
@@ -117,7 +117,7 @@ def entry_url(app):
 
 
 def set_cache_args(documents, app):
-    """Tomislav-RetCtx: apply the app's memcached server arguments to every cache Deployment
+    """RetCtx: apply the app's memcached server arguments to every cache Deployment
     (idempotent). Returns the number of cache containers set; 0 when the app has none."""
     args = app.get('cache_args')
     if not args:

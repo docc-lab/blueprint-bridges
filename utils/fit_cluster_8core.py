@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (2026-10-29): re-place a derived HotelReservation root for a cluster of 8-core / 12 GB nodes.
+"""RetCtx (2026-10-29): re-place a derived HotelReservation root for a cluster of 8-core / 12 GB nodes.
 
 The September placement (prepare_dsb_hotel.PLACEMENT: a service of 8 cores beside its 8-core database
 and 4-core cache on one node; ClickHouse 16 cores / 64 GiB on node-9) cannot schedule on the cluster
@@ -12,7 +12,7 @@ every case, so roots compared against each other stay comparable:
   caches          reservation 4000m + profile 2000m on node-13, rate 4000m on node-14 (as September's 4 cores)
   ClickHouse      node-9, 4000m / 6Gi (the gateway's 2 cores / 2Gi and the shim stay there)
 
-Tomislav-RetCtx (user 2026-11-08): each service's GOMAXPROCS follows its CPU limit (prepare_dsb_sn_nw.app_gomaxprocs:
+RetCtx (user 2026-11-08): each service's GOMAXPROCS follows its CPU limit (prepare_dsb_sn_nw.app_gomaxprocs:
 ceil(limit), at least 2, the Go runtime's own container rule; 6500m -> 7) instead of prepare's 8; build-complete.json
 records app_gomaxprocs = 'cpu-limit' and run_dsb_sn_nw.verify_deployment checks it.
 
@@ -70,7 +70,7 @@ def fit(root):
             for key in ('requests', 'limits'):
                 container.setdefault('resources', {}).setdefault(key, {})['cpu'] = cpu
             changes[name] = {'node': pod.get('nodeSelector', {}).get('kubernetes.io/hostname'), 'cpu': cpu}
-            if '-service-' in name:  # Tomislav-RetCtx (user 2026-11-08): GOMAXPROCS follows the CPU limit
+            if '-service-' in name:  # RetCtx (user 2026-11-08): GOMAXPROCS follows the CPU limit
                 environment(container, {'GOMAXPROCS': app_gomaxprocs(cpu)})
                 changes[name]['gomaxprocs'] = app_gomaxprocs(cpu)
         manifest.write_text(yaml.safe_dump_all(documents, sort_keys=False))

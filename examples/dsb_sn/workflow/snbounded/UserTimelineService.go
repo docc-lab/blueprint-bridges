@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/UserTimelineService/UserTimelineHandler.h unless another file is named. A user timeline is the
 // MongoDB document {user_id, posts: [{post_id, timestamp}, ...]} in user-timeline.user-timeline (newest first, grows
 // without limit) and the Redis sorted set "<user_id>" (member = post id, score = timestamp) in user-timeline-redis.
@@ -24,7 +24,7 @@ import (
 // The full Timeline of a user is represented as an array of post ids: post_ids[id_0 ,..., id_n].
 type UserTimelineService interface {
 	// Reads the timeline of the user that has the id `userID`.
-	// Tomislav-RetCtx: returns the posts, as upstream (vector<Post>, line 187).
+	// RetCtx: returns the posts, as upstream (vector<Post>, line 187).
 	ReadUserTimeline(ctx context.Context, reqID int64, userID int64, start int64, stop int64) ([]Post, error)
 	// Adds a new post to the user timeline of the user that has the id `userID`
 	// The new post ID is placed at the 0th position in the post ids array.
@@ -32,14 +32,14 @@ type UserTimelineService interface {
 }
 
 // The format of a single post in a user's timeline stored in the backend.
-// Tomislav-RetCtx: lines 123-124 (post_id, timestamp).
+// RetCtx: lines 123-124 (post_id, timestamp).
 type PostInfo struct {
 	PostID    int64 `bson:"post_id" json:"post_id"`
 	Timestamp int64 `bson:"timestamp" json:"timestamp"`
 }
 
 // The format of a user's timeline stored in the backend.
-// Tomislav-RetCtx: the document the upsert at lines 119-133 creates: user_id, posts.
+// RetCtx: the document the upsert at lines 119-133 creates: user_id, posts.
 type UserPosts struct {
 	UserID int64      `bson:"user_id" json:"user_id"`
 	Posts  []PostInfo `bson:"posts" json:"posts"`
@@ -52,7 +52,7 @@ type UserTimelineServiceImpl struct {
 	postStorageService PostStorageService
 }
 
-// Tomislav-RetCtx: FindOneAndUpdate is outside backend.NoSQLCollection; the MongoDB plugin's collection is reached
+// RetCtx: FindOneAndUpdate is outside backend.NoSQLCollection; the MongoDB plugin's collection is reached
 // through its concrete type (an interface declared in this package could be matched by Blueprint's workflow parser as
 // a backend client's service interface).
 func findAndModifierOf(collection backend.NoSQLCollection) (*mongodb.MongoCollection, bool) {
@@ -61,7 +61,7 @@ func findAndModifierOf(collection backend.NoSQLCollection) (*mongodb.MongoCollec
 }
 
 // Creates a [UserTimelineService] instance for managing the user timelines for the various users.
-// Tomislav-RetCtx: UserTimelineHandler::UserTimelineHandler (lines 53-62); the index is created in
+// RetCtx: UserTimelineHandler::UserTimelineHandler (lines 53-62); the index is created in
 // UserTimelineService.cpp (lines 98-105, unique user-timeline.user_id), retried until it exists.
 func NewUserTimelineServiceImpl(ctx context.Context, userTimelineCache backend.Cache, userTimelineDB backend.NoSQLDatabase, postStorageService PostStorageService) (UserTimelineService, error) {
 	u := &UserTimelineServiceImpl{userTimelineCache: userTimelineCache, userTimelineDB: userTimelineDB, postStorageService: postStorageService}
@@ -80,7 +80,7 @@ func (u *UserTimelineServiceImpl) redisCache() (*redis.RedisCache, error) {
 }
 
 // Implements UserTimelineService interface
-// Tomislav-RetCtx: UserTimelineHandler::WriteUserTimeline, lines 90-184.
+// RetCtx: UserTimelineHandler::WriteUserTimeline, lines 90-184.
 func (u *UserTimelineServiceImpl) WriteUserTimeline(ctx context.Context, reqID int64, postID int64, userID int64, timestamp int64) error {
 	collection, err := u.userTimelineDB.GetCollection(ctx, "user-timeline", "user-timeline") // lines 103-118
 	if err != nil {
@@ -96,17 +96,17 @@ func (u *UserTimelineServiceImpl) WriteUserTimeline(ctx context.Context, reqID i
 		{Key: "$each", Value: bson.A{bson.D{{Key: "post_id", Value: postID}, {Key: "timestamp", Value: timestamp}}}},
 		{Key: "$position", Value: int32(0)},
 	}}}}}
-	// Tomislav-RetCtx: lines 131-133: findAndModify upsert=true new=true; the returned document (the user's whole
+	// RetCtx: lines 131-133: findAndModify upsert=true new=true; the returned document (the user's whole
 	// timeline) is discarded unread (bson_destroy(&reply), line 157).
 	if _, err := modifier.FindOneAndUpdate(ctx, filter, push, true); err != nil {
-		// Tomislav-RetCtx: lines 136-140: update the newly inserted document (upsert: false)
+		// RetCtx: lines 136-140: update the newly inserted document (upsert: false)
 		if _, err := modifier.FindOneAndUpdate(ctx, filter, push, false); err != nil {
 			log.Printf("WriteUserTimeline: findAndModify FAILED reqID=%d postID=%d userID=%d error=%v", reqID, postID, userID, err) // lines 141-154
 			return errors.New("Failed to update user-timeline for user " + strconv.FormatInt(userID, 10) + " to MongoDB: " + err.Error())
 		}
 	}
 
-	// Tomislav-RetCtx: lines 162-182: ZADD NX "<user_id>" post_id timestamp.
+	// RetCtx: lines 162-182: ZADD NX "<user_id>" post_id timestamp.
 	cache, err := u.redisCache()
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (u *UserTimelineServiceImpl) WriteUserTimeline(ctx context.Context, reqID i
 }
 
 // Implements UserTimelineService interface
-// Tomislav-RetCtx: UserTimelineHandler::ReadUserTimeline, lines 186-359.
+// RetCtx: UserTimelineHandler::ReadUserTimeline, lines 186-359.
 func (u *UserTimelineServiceImpl) ReadUserTimeline(ctx context.Context, reqID int64, userID int64, start int64, stop int64) ([]Post, error) {
 	if stop <= start || start < 0 { // lines 198-200
 		return []Post{}, nil
@@ -146,7 +146,7 @@ func (u *UserTimelineServiceImpl) ReadUserTimeline(ctx context.Context, reqID in
 		postIDs = append(postIDs, int64(id))
 	}
 
-	// Tomislav-RetCtx: lines 230-301: if Redis holds fewer than requested, read posts [0, stop) of the MongoDB document;
+	// RetCtx: lines 230-301: if Redis holds fewer than requested, read posts [0, stop) of the MongoDB document;
 	// those from index mongo_start on that Redis did not return are added to the result, and every post read goes back
 	// into Redis.
 	mongoStart := start + int64(len(postIDs)) // line 230
@@ -197,7 +197,7 @@ func (u *UserTimelineServiceImpl) ReadUserTimeline(ctx context.Context, reqID in
 		}
 	}
 
-	// Tomislav-RetCtx: lines 303-324: the posts are read concurrently with the Redis update below.
+	// RetCtx: lines 303-324: the posts are read concurrently with the Redis update below.
 	var posts []Post
 	var postsErr error
 	var wg sync.WaitGroup

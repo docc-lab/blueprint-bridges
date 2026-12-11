@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: collector-only span throughput from a spanload dense-ramp root.
+"""RetCtx: collector-only span throughput from a spanload dense-ramp root.
 
 Regenerates the two-panel offered-vs-exported figure from averaged-points.json.
 
@@ -42,7 +42,7 @@ def main():
                         help='inches; 3.33 = one column of a two-column CS conference paper')
     parser.add_argument('--height', type=float, default=1.65)
     parser.add_argument('--fontsize', type=float, default=8)
-    # Tomislav-RetCtx (2026-09-25): a squished figure needs the legend in two columns so it stays below the plateaus
+    # RetCtx (2026-09-25): a squished figure needs the legend in two columns so it stays below the plateaus
     parser.add_argument('--legend-ncol', type=int, default=1)
     parser.add_argument('--legend-panel', type=int, choices=(0, 1), default=0, help='panel that holds the legend')
     parser.add_argument('--ylabel-break', action='store_true', help='y label on two lines (short figures)')

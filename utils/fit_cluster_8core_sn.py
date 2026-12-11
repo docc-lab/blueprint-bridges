@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (2026-10-30): re-place a derived REAL-WORK Social Network root for the cluster of 8-thread / 12 GB
+"""RetCtx (2026-10-30): re-place a derived REAL-WORK Social Network root for the cluster of 8-thread / 12 GB
 nodes (Dell R710, one Xeon E5530: 4 cores + HT), the Social Network counterpart of fit_cluster_8core.py.
 
 Placement follows September's node pinning (examples/dsb_sn/node-pinning-nt_es.yaml: every cache and database beside
@@ -17,7 +17,7 @@ its service), sized for 8 allocatable threads per node (~0.7 taken by kube-syste
   node-11  urlshorten-db 1500m, userid-service 3000m
   node-9   ClickHouse 4000m / 6Gi (the gateway's 2 cores / 2Gi and the shim stay there)
 
-Tomislav-RetCtx (user 2026-11-08): each service's GOMAXPROCS follows its CPU limit (prepare_dsb_sn_nw.app_gomaxprocs:
+RetCtx (user 2026-11-08): each service's GOMAXPROCS follows its CPU limit (prepare_dsb_sn_nw.app_gomaxprocs:
 ceil(limit), at least 2, the Go runtime's own container rule; 1500m -> 2, 6500m -> 7) instead of prepare's 8;
 build-complete.json records app_gomaxprocs = 'cpu-limit' and run_dsb_sn_nw.verify_deployment checks it.
 
@@ -36,13 +36,13 @@ from prepare_dsb_sn_e2e import environment
 from prepare_dsb_sn_nw import GOMAXPROCS_RULE, app_gomaxprocs
 
 PLACEMENT = {
-    # Tomislav-RetCtx (2026-10-30 17:55 UTC): the first fit capped the user-timeline MongoDB at 1000m and the no-tracing
+    # RetCtx (2026-10-30 17:55 UTC): the first fit capped the user-timeline MongoDB at 1000m and the no-tracing
     # ramp hit a wall at ~250 req/s with that pod pinned at 0.92 cores (3.5 ms CPU per ComposePost: DSB's user timeline is
     # a per-user document that every post rewrites). It now has a node of its own; text (1.1 ms/req) gets 3000m.
     'composepost-service': ('node-1', '6500m'),
     'hometimeline-service': ('node-2', '3500m'), 'hometimeline-cache': ('node-2', '1500m'), 'urlshorten-service': ('node-2', '1500m'),
     'usertimeline-service': ('node-3', '3000m'), 'usertimeline-cache': ('node-3', '1500m'), 'usermention-service': ('node-3', '2000m'),
-    # Tomislav-RetCtx (2026-10-30 18:50 UTC): with social-db at 500m the social-graph seeding (37,624 follows, 200 in
+    # RetCtx (2026-10-30 18:50 UTC): with social-db at 500m the social-graph seeding (37,624 follows, 200 in
     # parallel) returned 882 HTTP 500s (the first fit's 1000m seeded cleanly); the database gets 1500m again.
     'socialgraph-service': ('node-4', '1500m'), 'social-cache': ('node-4', '1000m'), 'social-db': ('node-4', '1500m'),
     'text-service': ('node-4', '2500m'),
@@ -83,7 +83,7 @@ def fit(root):
                 for key in ('requests', 'limits'):
                     container.setdefault('resources', {}).setdefault(key, {})['cpu'] = cpu
                 changes[name] = {'node': node, 'cpu': cpu}
-                if '-service-' in name:  # Tomislav-RetCtx (user 2026-11-08): GOMAXPROCS follows the CPU limit
+                if '-service-' in name:  # RetCtx (user 2026-11-08): GOMAXPROCS follows the CPU limit
                     environment(container, {'GOMAXPROCS': app_gomaxprocs(cpu)})
                     changes[name]['gomaxprocs'] = app_gomaxprocs(cpu)
                 seen.add(base)
@@ -91,7 +91,7 @@ def fit(root):
                 continue
             else:
                 raise SystemExit(f'{case["name"]}: unplaced deployment {name} (base {base})')
-        # Tomislav-RetCtx (2026-11-06): the upstream-matching snbounded app has no userid service.
+        # RetCtx (2026-11-06): the upstream-matching snbounded app has no userid service.
         optional = {'userid-service'} if case.get('app') == 'snbd' else set()
         missing = set(PLACEMENT) - seen - optional
         assert not missing, f'{case["name"]}: deployments not found: {sorted(missing)}'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: robust latency across repeat windows of one load level.
+"""RetCtx: robust latency across repeat windows of one load level.
 
 Each wrk2 run (-L) writes its HdrHistogram "Detailed Percentile spectrum" (~100 rows of value / percentile /
 total count, dense in the tail) to wrk.stdout. Pooling merges the windows' distributions: the pooled CDF at x is

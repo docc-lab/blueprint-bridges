@@ -1,8 +1,8 @@
 """Export compact measured data and a standalone plot reproducer to the repository."""
-import json, shutil
+import json, os, shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEST=Path('/users/tomislav/blueprint-bridges/docs/experiments/assets/2026-12-10-socialnet-ssd-ramp')
+DEST=Path(os.environ.get('BLUEPRINT_REPO', Path.home() / 'blueprint-bridges')) / 'docs/experiments/assets/2026-12-10-socialnet-ssd-ramp'
 DEST.mkdir(parents=True,exist_ok=True)
 rows=json.loads((ROOT/'report/trials.json').read_text())
 for path in (ROOT/'report').iterdir():

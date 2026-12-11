@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # Collector-throughput sweep with a NEUTRAL OTLP spammer (telemetrygen) that
 # reaches EVERY otelcol DaemonSet pod evenly: one telemetrygen instance per
 # otelcol pod IP, run from node-0 (off the app/collector nodes). App held at a
@@ -13,7 +16,7 @@ STEP_SECS=${4:-30}; TOTAL_LIST=${5:-"0 100000 200000 500000 1000000 1500000"}
 TGEN=/tmp/telemetrygen
 mkdir -p "$OUT_DIR"; SNAP="$OUT_DIR/snapshots.tsv"
 POD_LABEL="io.kompose.service=otelcol-${VARIANT}-ctr"
-LUA=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua
+LUA=$BP_REPO/examples/dsb_sn/scripts/compose-post.lua
 NP_WRK=$(kubectl get svc "wrk2api-service-${VARIANT}-ctr" -o jsonpath='{.spec.ports[?(@.port==2000)].nodePort}')
 WRK_URL="http://10.10.1.1:$NP_WRK"
 echo -e "time\tphase\tstep_rps\tcategory\tsource\tmetric\tvalue" > "$SNAP"

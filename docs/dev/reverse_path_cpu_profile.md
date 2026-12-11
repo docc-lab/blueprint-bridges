@@ -1,6 +1,6 @@
 # Where the response path's CPU goes (2026-09-19)
 
-Tomislav-RetCtx. Measured, not argued: this replaces three hypotheses that turned
+RetCtx. Measured, not argued: this replaces three hypotheses that turned
 out to be wrong.
 
 ## The question

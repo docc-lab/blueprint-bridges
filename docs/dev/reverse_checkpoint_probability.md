@@ -1,11 +1,11 @@
 # Probabilistic reverse checkpointing
 
-Tomislav-RetCtx: PB, CGPB, and SB support probability-based reverse emission as
+RetCtx: PB, CGPB, and SB support probability-based reverse emission as
 an alternative to reverse TTLs. Each ordinary receiving span makes an independent
 decision for **each truss**. Accepted trusses share that span's checkpoint export;
 unaccepted trusses continue upstream. The existing TTL policy remains the default.
 
-Tomislav-RetCtx: the [simulator primer](reverse_probability_simulator_primer.md)
+RetCtx: the [simulator primer](reverse_probability_simulator_primer.md)
 adds worked emission distributions, receiver pseudocode, byte accounting, and the
 proposed increasing-upstream-pressure mode, clearly separated from implemented modes.
 
@@ -31,7 +31,7 @@ For `n=6`, the conditional probabilities are:
 | 3 | 16.67% | 19.05% |
 | 1 | 16.67% | 9.52% |
 
-Tomislav-RetCtx: the linear formula normalizes weights `d+1` by their sum
+RetCtx: the linear formula normalizes weights `d+1` by their sum
 `n(n+1)/2`. Before mandatory checkpoint absorption, both its per-node
 probabilities and the `1/n` probabilities sum to one over the potential receivers.
 This makes their overall scale comparable while favoring deeper receivers.
@@ -92,7 +92,7 @@ deprecated and do not select these policies.
 
 ## Carrier and compatibility
 
-Tomislav-RetCtx: probability-mode leaves return the existing origin ID, varint
+RetCtx: probability-mode leaves return the existing origin ID, varint
 depth, and exact truss bytes **without a reverse TTL**. No probability/depth field
 is added to the carrier. TTL-free checkpoint segments use the receiving SDK's
 configured probability policy; under the default TTL policy they wait for an

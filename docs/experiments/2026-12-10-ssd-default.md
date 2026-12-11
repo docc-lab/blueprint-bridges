@@ -98,6 +98,6 @@ for the documented pruning workflow. The earlier experimental deployment is
 scaled to zero, and its data and measurement artifacts are retained.
 
 Raw manifests, logs and evidence are under
-`/storage/tomislav/ssd-default-20261210` on the experiment head node. Selected
+`/storage/$USER/ssd-default-20261210` on the experiment head node. Selected
 [verification evidence](assets/2026-12-10-ssd-default/validation.json) is checked
 in with this report.

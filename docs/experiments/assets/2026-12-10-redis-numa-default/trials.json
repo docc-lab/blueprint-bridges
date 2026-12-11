@@ -1,7 +1,7 @@
 [
   {
     "trial": "fresh2000-r1",
-    "root": "/storage/tomislav/spikediag-20261210T1348Z",
+    "root": "/storage/$USER/spikediag-20261210T1348Z",
     "policy": "Unrestricted",
     "mean_ms": 56.002,
     "p99_ms": 284.93,
@@ -20,7 +20,7 @@
   },
   {
     "trial": "fresh2000-r2",
-    "root": "/storage/tomislav/spikediag-20261210T1348Z",
+    "root": "/storage/$USER/spikediag-20261210T1348Z",
     "policy": "Unrestricted",
     "mean_ms": 19.992,
     "p99_ms": 40.1,
@@ -47,7 +47,7 @@
   },
   {
     "trial": "fresh2000-short-r3",
-    "root": "/storage/tomislav/spikediag-20261210T1348Z",
+    "root": "/storage/$USER/spikediag-20261210T1348Z",
     "policy": "Unrestricted",
     "mean_ms": 78.561,
     "p99_ms": 395.77,
@@ -74,7 +74,7 @@
   },
   {
     "trial": "fresh2000-pin-r1",
-    "root": "/storage/tomislav/spikediag-20261210T1348Z",
+    "root": "/storage/$USER/spikediag-20261210T1348Z",
     "policy": "Main thread on CPU 8",
     "mean_ms": 22.533,
     "p99_ms": 38.08,
@@ -101,7 +101,7 @@
   },
   {
     "trial": "fresh2000-pin-short-r2",
-    "root": "/storage/tomislav/spikediag-20261210T1348Z",
+    "root": "/storage/$USER/spikediag-20261210T1348Z",
     "policy": "Main thread on CPU 8",
     "mean_ms": 15.245,
     "p99_ms": 25.33,
@@ -128,7 +128,7 @@
   },
   {
     "trial": "fresh2000-numa-r1",
-    "root": "/storage/tomislav/numadefault-20261210T1550Z",
+    "root": "/storage/$USER/numadefault-20261210T1550Z",
     "policy": "Default NUMA node affinity",
     "mean_ms": 19.209,
     "p99_ms": 35.04,
@@ -155,7 +155,7 @@
   },
   {
     "trial": "fresh2000-numa-r2",
-    "root": "/storage/tomislav/numadefault-20261210T1550Z",
+    "root": "/storage/$USER/numadefault-20261210T1550Z",
     "policy": "Default NUMA node affinity",
     "mean_ms": 980.116,
     "p99_ms": 9120.0,
@@ -182,7 +182,7 @@
   },
   {
     "trial": "fresh2000-numa-ram-r3",
-    "root": "/storage/tomislav/numadefault-20261210T1550Z",
+    "root": "/storage/$USER/numadefault-20261210T1550Z",
     "policy": "NUMA, RAM capture, fresh",
     "mean_ms": 16.882,
     "p99_ms": 29.6,
@@ -209,7 +209,7 @@
   },
   {
     "trial": "sameprocess-ramcapture-r1",
-    "root": "/storage/tomislav/numadefault-20261210T1550Z",
+    "root": "/storage/$USER/numadefault-20261210T1550Z",
     "policy": "NUMA, RAM capture, growing",
     "mean_ms": 22.092,
     "p99_ms": 37.82,
@@ -236,7 +236,7 @@
   },
   {
     "trial": "fresh2000-numa-ssd-r1",
-    "root": "/storage/tomislav/numadefault-20261210T1550Z",
+    "root": "/storage/$USER/numadefault-20261210T1550Z",
     "policy": "NUMA, SSD databases, fresh",
     "mean_ms": 23.75,
     "p99_ms": 40.51,

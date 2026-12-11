@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: audit and plot the zero-work Social Network ramp (paper Figure 12 style).
+"""RetCtx: audit and plot the zero-work Social Network ramp (paper Figure 12 style).
 
 Reads <root>/run/01-<case>/rate-*/ from run_dsb_sn_nw.py, verifies raw wrk output,
 computes per-point resource and telemetry deltas, collector refusal rates (expected

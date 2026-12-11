@@ -1,6 +1,6 @@
 # spanload
 
-Tomislav-RetCtx: a standalone collector load generator rebuilt from the experiment
+RetCtx: a standalone collector load generator rebuilt from the experiment
 in section 5.5 of `bridges.pdf`. It constructs OTLP protobuf messages directly,
 without a tracing SDK. It supports OTLP/gRPC and OTLP/HTTP protobuf, bounded
 concurrency, rate ramps, and optional collector-metrics snapshots.
@@ -61,7 +61,7 @@ position carries `_br`; other positions carry `_d` for PB/CGPB or `_o` for SB.
 `--cpd` accepts 1..256. This cadence is over the run's span sequence, continuing
 across warmup and measurement phases; queue drops leave holes in that sequence.
 
-Tomislav-RetCtx: `--checkpoint-fraction P` is an alternative to `--cpd`. It
+RetCtx: `--checkpoint-fraction P` is an alternative to `--cpd`. It
 independently selects each span as a checkpoint with probability P (0..1), using
 the payload seed and global span position. Membership and payload size use
 separate random streams. This matches a measured checkpoint share when importing
@@ -100,7 +100,7 @@ utils/spanload/bin/spanload --dry-run --profile zero \
 
 ## Payload-size distributions
 
-Tomislav-RetCtx: `--bridge-distribution FILE` draws a byte length for each
+RetCtx: `--bridge-distribution FILE` draws a byte length for each
 checkpoint. It accepts these JSON forms; include a `source` description for
 experiment provenance:
 
@@ -165,14 +165,14 @@ not pad smaller samples to the maximum; bytes beyond that prefix are not sent.
 
 ### Simulator histogram import
 
-Tomislav-RetCtx: [generate_spanload_distributions.py](../generate_spanload_distributions.py)
+RetCtx: [generate_spanload_distributions.py](../generate_spanload_distributions.py)
 converts `bridges.payload_size_percentages.v1` files such as the supplied
 `payload_percentages.json` into `pb.json`, `cgpb.json`, `sb.json`, and a provenance
 manifest in a new directory:
 
 ```bash
 python utils/generate_spanload_distributions.py \
-  --input /users/tomislav/payload_percentages.json \
+  --input ~/payload_percentages.json \
   --out utils/spanload/runs/imported-distributions
 ```
 
@@ -217,7 +217,7 @@ fraction would miss the corpus's root/leaf checkpoint contribution.
 
 ### Collector saturation ramp
 
-Tomislav-RetCtx: [run_spanload_ramp.py](../run_spanload_ramp.py) runs vanilla,
+RetCtx: [run_spanload_ramp.py](../run_spanload_ramp.py) runs vanilla,
 PB, CGPB, and SB in order with `--profile zero` by default. Pass
 `--profile semconv10-example` to repeat the ramp with ten baseline attributes;
 bridge metadata is additional. It derives the checkpoint share
@@ -263,17 +263,17 @@ one ramp per variant; the 25-second points are not independent repeated
 experiments. Temporary collectors are stopped and
 removed after each variant.
 
-Tomislav-RetCtx: the corrected September 14 **protobuf-export** ramps used four
+RetCtx: the corrected September 14 **protobuf-export** ramps used four
 independent senders and one collector. Vanilla/PB/CGPB/SB reached approximately
 962.5k/533.5k/532.5k/531.1k spans/s without semconv and
 113.2k/105.9k/106.5k/105.2k with the ten-attribute example. Collector CPU was
 99–100%; doubling senders from two to four added only 0.6–2.0% in separate
 vanilla/SB controls. All 37 ramp points and 16 diagnostic controls reconciled.
-The [corrected report, curves, and raw data](/users/tomislav/deployments/collector-load/spanload-proto-ramps-20260914T155957Z/RESULTS.md)
+The corrected report, curves, and raw data (`~/deployments/collector-load/spanload-proto-ramps-20260914T155957Z/RESULTS.md`, on the experiment head node)
 also retain CPU profiles and a collector-batch sensitivity check: 8,192 spans
 raised zero-attribute vanilla to 996.1k/s but lowered the ten-attribute result.
 
-Tomislav-RetCtx: [check_spanload_capacity.py](../check_spanload_capacity.py) runs
+RetCtx: [check_spanload_capacity.py](../check_spanload_capacity.py) runs
 the sender-count, separate CPU-profile, and batch-size controls. It uses the
 same local collector image, CPU assignments, and one-CPU/4-GiB protobuf fixture;
 these host-specific settings are recorded in the script. `--seconds` defaults
@@ -286,19 +286,19 @@ python utils/check_spanload_capacity.py \
   --out /path/to/new-batch-profile-results
 ```
 
-Tomislav-RetCtx: the initial September 14 **JSON-export** zero-semconv run
+RetCtx: the initial September 14 **JSON-export** zero-semconv run
 completed 37 steps and reached
 plateaus of approximately 386.7k spans/s for vanilla, 256.2k for PB, 254.6k for
 CGPB, and 251.5k for SB, with about 99% collector CPU. The
-[report and curves](/users/tomislav/deployments/collector-load/spanload-zero-ramp-20260914T144131Z/RESULTS.md)
+report and curves (`~/deployments/collector-load/spanload-zero-ramp-20260914T144131Z/RESULTS.md`, on the experiment head node)
 retain configuration, raw counters, and the startup/timing qualifications.
 
-Tomislav-RetCtx: repeating **JSON export** with `--profile semconv10-example` and the same
+RetCtx: repeating **JSON export** with `--profile semconv10-example` and the same
 binaries/settings completed 22 steps. Vanilla/PB/CGPB/SB plateaued near
 75.2k/70.0k/69.9k/69.2k spans/s; bridge throughput penalties fell to
 6.8%/7.0%/8.0% relative to the ten-attribute vanilla baseline. All 26,648,096
 acknowledged spans matched collector exports, with no RPC or collector errors.
-The [comparison report and curves](/users/tomislav/deployments/collector-load/spanload-semconv10-ramp-20260914T153113Z/RESULTS.md)
+The comparison report and curves (`~/deployments/collector-load/spanload-semconv10-ramp-20260914T153113Z/RESULTS.md`, on the experiment head node)
 retain both profiles, counters, and a reproducible analysis script. These remain
 single ramps using illustrative semconv values. Both initial comparisons used
 the wrong exporter format for the intended protobuf experiment; retain them as
@@ -306,7 +306,7 @@ JSON measurements only. The corrected fixture defaults to protobuf.
 
 ## Run and ramp
 
-Tomislav-RetCtx: [run_spanload_suite.py](../run_spanload_suite.py) runs the agreed
+RetCtx: [run_spanload_suite.py](../run_spanload_suite.py) runs the agreed
 denser comparison with [collector-realistic.yaml](collector-realistic.yaml):
 `otlp -> memory_limiter -> batch -> file`, protobuf to `/dev/null`, one CPU,
 4 GiB/no swap, and `GOMEMLIMIT=2400MiB`. The limiter checks every 100ms, with a
@@ -362,7 +362,7 @@ process.** Repeat `--endpoint` to distribute paced batches round-robin.
 `--workers` controls concurrency **per endpoint** and does not multiply the rate.
 Separate generator processes each have their own aggregate rate.
 
-Tomislav-RetCtx: every paced generator process has its own wall-clock open-loop
+RetCtx: every paced generator process has its own wall-clock open-loop
 scheduler. Its RPC workers wait for responses, but response completion does not
 control scheduled arrivals. The multi-process ramp divides its target among
 these schedulers; queue drops explain the gap between offered and attempted load.
@@ -394,7 +394,7 @@ Go/runtime settings, command/config, resolved attributes, payload size source,
 payload hash, and run ID. Keep the binary/image digest and collector manifest
 with the results as well.
 
-Tomislav-RetCtx: variable profiles record `checkpoint_distribution` with the
+RetCtx: variable profiles record `checkpoint_distribution` with the
 normalized probabilities or uniform bounds, expected mean, source, and sampler
 version. `checkpoint_bytes: -1` marks variable size; the
 `checkpoint_payload_buffer_sha256` hashes the shared byte reservoir. Fixed
@@ -441,7 +441,7 @@ not establish that ceiling.
 
 [collector.yaml](collector.yaml) uses isolated loopback ports 14317/14318 and
 18888, `batch -> file`, protobuf export to `/dev/null`, and explicit batch/flush
-settings. Tomislav-RetCtx: the user clarified protobuf serialization on September
+settings. RetCtx: the user clarified protobuf serialization on September
 14; the initial JSON setting was wrong for this experiment. Writing to
 `/dev/null` retains protobuf serialization and removes storage/backend work.
 
@@ -479,7 +479,7 @@ Distribution coverage checks frequencies, reproducible concurrent sampling,
 fixed-table compatibility, empty payloads, actual protobuf lengths, bounded
 histograms, exact attempted-byte accounting, and allocation-free batch refill.
 
-Tomislav-RetCtx: the September 13 local collector check also passed for 240
+RetCtx: the September 13 local collector check also passed for 240
 unique spans across all eight baseline/bridge combinations and an HTTP ramp.
 Receiver and exporter counters matched, and exported JSON preserved the exact
 attribute counts and binary metadata sizes. The
@@ -487,18 +487,18 @@ attribute counts and binary metadata sizes. The
 links the retained artifacts. This check established correctness, not maximum
 collector throughput.
 
-Tomislav-RetCtx: the distribution follow-up passed race tests and exported 3,600
+RetCtx: the distribution follow-up passed race tests and exported 3,600
 spans with 1,200 checkpoint payloads through the local collector. Weighted,
 empirical, and uniform inputs passed over both transports; decoded value lengths
 and histograms matched the seeded draws, including zero-byte checkpoints.
 Changing worker counts and batch sizes preserved the assigned sizes. The static
 binary and local `spanload:distributions-20260913` image also passed validation.
-See the [retained summary](/users/tomislav/deployments/collector-load/spanload-distributions-20260913-huo8w7ta/SUMMARY.json).
+See the retained summary (`~/deployments/collector-load/spanload-distributions-20260913-huo8w7ta/SUMMARY.json`, on the experiment head node).
 
-Tomislav-RetCtx: the September 14 histogram import passed converter tests for
+RetCtx: the September 14 histogram import passed converter tests for
 count/percentage consistency, key/type subtraction, rare tails, malformed input,
 and output preservation. The existing native binary loaded all three generated
 profiles; every resolved size/probability matched the source counts, and dry-run
 payload lengths matched independent seeded draws. The
-[import verification](/users/tomislav/deployments/collector-load/spanload-histogram-import-20260914-tx90zsw9/SUMMARY.json)
+import verification (`~/deployments/collector-load/spanload-histogram-import-20260914-tx90zsw9/SUMMARY.json`, on the experiment head node)
 retains the input, profiles, binary hash, and dry-run results.

@@ -13,9 +13,9 @@ from that commit.
 * *upstream, changed +a/-d*: an upstream file this fork changed, by that many added/removed lines;
 * *new*: added in this fork.
 
-Authors in this fork, as git records them: `tome215`, `tomislav` and `Tomislav Zabcic-Matic` (all
-Tomislav); `dhuye` (a shared CloudLab account; its 7 commits, October 2025, are marked "Darby:" or
-"Tomislav:"); `Emilio L. Aleman` (the reverse truss, August 2026).
+Authors in this fork are recorded in its git history. Commits from a shared CloudLab account
+(7, October 2025) name their author in the commit message; the reverse truss is by
+`Emilio L. Aleman` (August 2026).
 
 Contents:
 
@@ -356,7 +356,7 @@ whose agent is not up yet does not listen (and is not ready) either.
 * **`bridges`** (repository root, 8.9 MB) is a compiled executable tracked in git.
 * **gomarkdoc READMEs** (`plugins/*/README.md`, `runtime/plugins/*/README.md`) were generated at
   some point and not regenerated since; some are out of date.
-* **Comment convention**: changes in this fork are marked `Tomislav-RetCtx:` in comments.
+* **Comment convention**: changes in this fork are marked `RetCtx:` in comments.
 
 ## 11. A review order
 

@@ -1,12 +1,12 @@
 """Run on a worker as root: move SSD data dirs of pods that no longer exist to HDD /storage.
 
 Directories under the SSD root are named by pod UID. Anything not in BLUEPRINT_ACTIVE_PODS
-(every pod UID in the cluster) is moved, never deleted, to /storage/tomislav/ssd-archive/.
+(every pod UID in the cluster) is moved, never deleted, to /storage/$USER/ssd-archive/.
 Skipped when /storage shares the SSD's filesystem (moving would free nothing)."""
-import json, os, shutil, sys
+import getpass, json, os, shutil, sys
 from pathlib import Path
 root = Path('/var/lib/blueprint/ssd').resolve()
-archive = Path('/storage/tomislav/ssd-archive')
+archive = Path('/storage') / getpass.getuser() / 'ssd-archive'
 active = set(json.loads(os.environ['BLUEPRINT_ACTIVE_PODS']))
 assert len(active) > 10, 'refusing: active pod list looks empty'
 if not root.is_dir():

@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/SocialGraphService/SocialGraphHandler.h unless another file is named. Upstream keeps each user's
 // followers and followees in Redis sorted sets "<user_id>:followers" / "<user_id>:followees" (member = the other user's
 // id, score = the follow timestamp in ms) and in MongoDB social-graph.social-graph documents {user_id, followers:
@@ -31,7 +31,7 @@ type SocialGraphService interface {
 	InsertUser(ctx context.Context, reqID int64, userID int64) error
 }
 
-// Tomislav-RetCtx: one element of a social-graph document's followers or followees array (lines 145-147, 201-203).
+// RetCtx: one element of a social-graph document's followers or followees array (lines 145-147, 201-203).
 type FollowerInfo struct {
 	FollowerID int64 `bson:"user_id" json:"user_id"`
 	Timestamp  int64 `bson:"timestamp" json:"timestamp"`
@@ -42,7 +42,7 @@ type FolloweeInfo struct {
 	Timestamp  int64 `bson:"timestamp" json:"timestamp"`
 }
 
-// Tomislav-RetCtx: a social-graph document (InsertUser, lines 798-799).
+// RetCtx: a social-graph document (InsertUser, lines 798-799).
 type UserInfo struct {
 	UserID    int64          `bson:"user_id" json:"user_id"`
 	Followers []FollowerInfo `bson:"followers" json:"followers"`
@@ -55,7 +55,7 @@ type SocialGraphServiceImpl struct {
 	userService      UserService
 }
 
-// Tomislav-RetCtx: SocialGraphHandler::SocialGraphHandler (lines 65-74); the index is created in SocialGraphService.cpp
+// RetCtx: SocialGraphHandler::SocialGraphHandler (lines 65-74); the index is created in SocialGraphService.cpp
 // (line 95, unique social-graph.user_id), retried until it exists.
 func NewSocialGraphServiceImpl(ctx context.Context, socialGraphCache backend.Cache, socialGraphDB backend.NoSQLDatabase, userService UserService) (SocialGraphService, error) {
 	if err := ensureIndex(socialGraphDB, "social-graph", "social-graph", "user_id", true); err != nil {
@@ -72,7 +72,7 @@ func (s *SocialGraphServiceImpl) redisCache() (*redis.RedisCache, error) {
 	return cache, nil
 }
 
-// Tomislav-RetCtx: upstream's find_and_modify returns true when no document matched; the Go driver reports that as
+// RetCtx: upstream's find_and_modify returns true when no document matched; the Go driver reports that as
 // ErrNoDocuments, which is therefore not a failure here.
 func findAndModify(ctx context.Context, collection backend.NoSQLCollection, filter bson.D, update bson.D, upsert bool) error {
 	modifier, ok := findAndModifierOf(collection)
@@ -86,18 +86,18 @@ func findAndModify(ctx context.Context, collection backend.NoSQLCollection, filt
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::GetFollowers, lines 485-621.
+// RetCtx: SocialGraphHandler::GetFollowers, lines 485-621.
 func (s *SocialGraphServiceImpl) GetFollowers(ctx context.Context, reqID int64, userID int64) ([]int64, error) {
 	return s.getEdges(ctx, userID, "followers")
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::GetFollowees, lines 623-766 (GetFollowers with "followees").
+// RetCtx: SocialGraphHandler::GetFollowees, lines 623-766 (GetFollowers with "followees").
 func (s *SocialGraphServiceImpl) GetFollowees(ctx context.Context, reqID int64, userID int64) ([]int64, error) {
 	return s.getEdges(ctx, userID, "followees")
 }
 
-// Tomislav-RetCtx: the body of GetFollowers (lines 501-618) and GetFollowees (lines 639-763); field is "followers" or
+// RetCtx: the body of GetFollowers (lines 501-618) and GetFollowees (lines 639-763); field is "followers" or
 // "followees".
 func (s *SocialGraphServiceImpl) getEdges(ctx context.Context, userID int64, field string) ([]int64, error) {
 	cache, err := s.redisCache()
@@ -120,7 +120,7 @@ func (s *SocialGraphServiceImpl) getEdges(ctx context.Context, userID int64, fie
 		}
 		return result, nil
 	}
-	// Tomislav-RetCtx: lines 528-610: not in Redis: MongoDB find {user_id}, then ZADD every edge to Redis in one command.
+	// RetCtx: lines 528-610: not in Redis: MongoDB find {user_id}, then ZADD every edge to Redis in one command.
 	collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph") // lines 537-545
 	if err != nil {
 		return nil, err
@@ -162,13 +162,13 @@ func (s *SocialGraphServiceImpl) getEdges(ctx context.Context, userID int64, fie
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::Follow, lines 103-301.
+// RetCtx: SocialGraphHandler::Follow, lines 103-301.
 func (s *SocialGraphServiceImpl) Follow(ctx context.Context, reqID int64, userID int64, followeeID int64) error {
 	timestamp := time.Now().UnixMilli() // lines 115-117
 	var followerErr, followeeErr, redisErr error
 	var wg sync.WaitGroup
 	wg.Add(3)
-	go func() { // Tomislav-RetCtx: lines 119-174: follower->followee edge, only if not already there
+	go func() { // RetCtx: lines 119-174: follower->followee edge, only if not already there
 		defer wg.Done()
 		collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph")
 		if err != nil {
@@ -183,7 +183,7 @@ func (s *SocialGraphServiceImpl) Follow(ctx context.Context, reqID int64, userID
 			{Key: "user_id", Value: followeeID}, {Key: "timestamp", Value: timestamp}}}}}}
 		followerErr = findAndModify(ctx, collection, filter, update, false) // lines 152-154 (upsert false, new true)
 	}()
-	go func() { // Tomislav-RetCtx: lines 176-231: followee->follower edge, only if not already there
+	go func() { // RetCtx: lines 176-231: followee->follower edge, only if not already there
 		defer wg.Done()
 		collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph")
 		if err != nil {
@@ -198,7 +198,7 @@ func (s *SocialGraphServiceImpl) Follow(ctx context.Context, reqID int64, userID
 			{Key: "user_id", Value: userID}, {Key: "timestamp", Value: timestamp}}}}}}
 		followeeErr = findAndModify(ctx, collection, filter, update, false) // lines 209-211
 	}()
-	go func() { // Tomislav-RetCtx: lines 233-288: one pipeline, ZADD NX on both sorted sets
+	go func() { // RetCtx: lines 233-288: one pipeline, ZADD NX on both sorted sets
 		defer wg.Done()
 		cache, err := s.redisCache()
 		if err != nil {
@@ -215,7 +215,7 @@ func (s *SocialGraphServiceImpl) Follow(ctx context.Context, reqID int64, userID
 		})
 	}()
 	wg.Wait()
-	// Tomislav-RetCtx: lines 289-296: the futures are joined in this order; the first exception is rethrown.
+	// RetCtx: lines 289-296: the futures are joined in this order; the first exception is rethrown.
 	if redisErr != nil {
 		return redisErr
 	}
@@ -226,12 +226,12 @@ func (s *SocialGraphServiceImpl) Follow(ctx context.Context, reqID int64, userID
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::Unfollow, lines 303-483.
+// RetCtx: SocialGraphHandler::Unfollow, lines 303-483.
 func (s *SocialGraphServiceImpl) Unfollow(ctx context.Context, reqID int64, userID int64, followeeID int64) error {
 	var followerErr, followeeErr, redisErr error
 	var wg sync.WaitGroup
 	wg.Add(3)
-	go func() { // Tomislav-RetCtx: lines 315-367: $pull the followee from the user's followees
+	go func() { // RetCtx: lines 315-367: $pull the followee from the user's followees
 		defer wg.Done()
 		collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph")
 		if err != nil {
@@ -241,7 +241,7 @@ func (s *SocialGraphServiceImpl) Unfollow(ctx context.Context, reqID int64, user
 		followerErr = findAndModify(ctx, collection, bson.D{{Key: "user_id", Value: userID}}, // lines 334-339, 345-347
 			bson.D{{Key: "$pull", Value: bson.D{{Key: "followees", Value: bson.D{{Key: "user_id", Value: followeeID}}}}}}, false)
 	}()
-	go func() { // Tomislav-RetCtx: lines 369-421: $pull the user from the followee's followers
+	go func() { // RetCtx: lines 369-421: $pull the user from the followee's followers
 		defer wg.Done()
 		collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph")
 		if err != nil {
@@ -251,7 +251,7 @@ func (s *SocialGraphServiceImpl) Unfollow(ctx context.Context, reqID int64, user
 		followeeErr = findAndModify(ctx, collection, bson.D{{Key: "user_id", Value: followeeID}}, // lines 388-393, 399-401
 			bson.D{{Key: "$pull", Value: bson.D{{Key: "followers", Value: bson.D{{Key: "user_id", Value: userID}}}}}}, false)
 	}()
-	go func() { // Tomislav-RetCtx: lines 423-472: one pipeline, ZREM from both sorted sets
+	go func() { // RetCtx: lines 423-472: one pipeline, ZREM from both sorted sets
 		defer wg.Done()
 		cache, err := s.redisCache()
 		if err != nil {
@@ -267,7 +267,7 @@ func (s *SocialGraphServiceImpl) Unfollow(ctx context.Context, reqID int64, user
 		})
 	}()
 	wg.Wait()
-	// Tomislav-RetCtx: lines 474-480: joined in this order.
+	// RetCtx: lines 474-480: joined in this order.
 	if redisErr != nil {
 		return redisErr
 	}
@@ -278,7 +278,7 @@ func (s *SocialGraphServiceImpl) Unfollow(ctx context.Context, reqID int64, user
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::FollowWithUsername, lines 824-896.
+// RetCtx: SocialGraphHandler::FollowWithUsername, lines 824-896.
 func (s *SocialGraphServiceImpl) FollowWithUsername(ctx context.Context, reqID int64, userUsername string, followeeUsername string) error {
 	userID, followeeID, err := s.userIDs(ctx, reqID, userUsername, followeeUsername)
 	if err != nil {
@@ -291,7 +291,7 @@ func (s *SocialGraphServiceImpl) FollowWithUsername(ctx context.Context, reqID i
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::UnfollowWithUsername, lines 898-973.
+// RetCtx: SocialGraphHandler::UnfollowWithUsername, lines 898-973.
 func (s *SocialGraphServiceImpl) UnfollowWithUsername(ctx context.Context, reqID int64, userUsername string, followeeUsername string) error {
 	userID, followeeID, err := s.userIDs(ctx, reqID, userUsername, followeeUsername)
 	if err != nil {
@@ -303,7 +303,7 @@ func (s *SocialGraphServiceImpl) UnfollowWithUsername(ctx context.Context, reqID
 	return nil
 }
 
-// Tomislav-RetCtx: lines 838-890 (and 911-963): both user ids are requested concurrently; the user's is joined first.
+// RetCtx: lines 838-890 (and 911-963): both user ids are requested concurrently; the user's is joined first.
 func (s *SocialGraphServiceImpl) userIDs(ctx context.Context, reqID int64, userUsername string, followeeUsername string) (int64, int64, error) {
 	var userID, followeeID int64
 	var userErr, followeeErr error
@@ -325,7 +325,7 @@ func (s *SocialGraphServiceImpl) userIDs(ctx context.Context, reqID int64, userU
 }
 
 // Implements SocialGraphService interface
-// Tomislav-RetCtx: SocialGraphHandler::InsertUser, lines 768-822.
+// RetCtx: SocialGraphHandler::InsertUser, lines 768-822.
 func (s *SocialGraphServiceImpl) InsertUser(ctx context.Context, reqID int64, userID int64) error {
 	collection, err := s.socialGraphDB.GetCollection(ctx, "social-graph", "social-graph") // lines 788-796
 	if err != nil {

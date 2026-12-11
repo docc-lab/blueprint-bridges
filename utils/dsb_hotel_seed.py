@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-10-29): a larger HotelReservation dataset and a mixed request workload
+"""RetCtx (user 2026-10-29): a larger HotelReservation dataset and a mixed request workload
 without changing the application.
 
 Seeding.  The hotel services insert their stock rows at start and three of them (geo,
@@ -72,7 +72,7 @@ def eval_params(spec, target):
 def driver_script(spec):
     """The Job's shell script: wait for each database, seed it.  Hosts come from SEED_HOSTS
     ('<target>=<host> ...'), so the same script runs against one local mongod in tests."""
-    lines = ['#!/bin/sh', '# Tomislav-RetCtx: seed every HotelReservation database before its service starts (dsb_hotel_seed.py).',
+    lines = ['#!/bin/sh', '# RetCtx: seed every HotelReservation database before its service starts (dsb_hotel_seed.py).',
              'set -eu', 'for pair in $SEED_HOSTS; do', '  target=${pair%%=*}; host=${pair#*=}',
              '  i=0; until mongo --host "$host" --quiet --eval \'db.runCommand({ping:1}).ok\' >/dev/null 2>&1; do',
              '    i=$((i+1)); [ $i -ge 300 ] && { echo "$host: not answering" >&2; exit 1; }; sleep 2; done',

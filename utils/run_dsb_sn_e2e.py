@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: real-work, namespace-aware Social Network evaluation.
+"""RetCtx: real-work, namespace-aware Social Network evaluation.
 
 Smoke checks precede measured ramps. Completed runs survive interruption; an
 incomplete run is archived and restarted with fresh state, because later ramp
@@ -27,7 +27,10 @@ import yaml
 
 from prepare_dsb_sn_e2e import REPO, DSB, write_json
 import benchmark_storage
-from dsb_apps import APPS, app_of, entry_url  # Tomislav-RetCtx: per-application constants
+from dsb_apps import APPS, app_of, entry_url  # RetCtx: per-application constants
+
+# DeathStarBench checkout next to this repository, as utils/setup_environment.sh clones it.
+DSB_SOCIALNETWORK = str(Path(os.environ.get('BLUEPRINT_DSB', Path(__file__).resolve().parents[2] / 'DeathStarBench')) / 'socialNetwork')
 
 LUA = DSB / 'scripts/compose-post.lua'
 SEED = DSB / 'scripts/init_social_graph.py'
@@ -52,7 +55,7 @@ def get_http(url, timeout=10):
 
 
 def get_bytes(url, timeout=60):
-    # Tomislav-RetCtx: binary fetch (refused-trace census records from the SDK endpoint).
+    # RetCtx: binary fetch (refused-trace census records from the SDK endpoint).
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=timeout) as response:
         return response.read()
 
@@ -112,7 +115,7 @@ def prometheus(text):
 def log_metrics(text):
     found = {}
     for line in text.splitlines():
-        # Tomislav-RetCtx: BRIDGES_RETRY = SDK one-shot retry gauges (runtime/plugins/otelcol/sdk_retry.go)
+        # RetCtx: BRIDGES_RETRY = SDK one-shot retry gauges (runtime/plugins/otelcol/sdk_retry.go)
         key = next((key for key in ('_processor_metrics', 'BRIDGES_RETRY', 'BRIDGES_RT') if key in line), None)
         if key:
             found[key] = {name: float(value) for name, value in
@@ -138,7 +141,7 @@ def snapshot(namespace, variant, directory):
             if name.startswith('otelcol-') and pod['status'].get('podIP'):
                 jobs.append((pool.submit(get_http, f"http://{pod['status']['podIP']}:8888/metrics"),
                              'prometheus', name))
-            # Tomislav-RetCtx: clickhouse backend. The gateway collector is scraped like the
+            # RetCtx: clickhouse backend. The gateway collector is scraped like the
             # agents but kept under its own key so fleet counter deltas stay agent-only.
             if ip and name.startswith('otelgw-'):
                 jobs.append((pool.submit(get_http, f'http://{ip}:8888/metrics'), 'gateway', name))
@@ -148,24 +151,24 @@ def snapshot(namespace, variant, directory):
                        "SELECT 'otel_traces_rows', toInt64(count()) FROM otel.otel_traces FORMAT JSONEachRow")
                 jobs.append((pool.submit(get_http, f'http://{ip}:8123/?user=otel&password=otel&query=' + urllib.parse.quote(sql), 30),
                              'backend', name))
-            # Tomislav-RetCtx: refused-trace census from the SDK (runtime/plugins/otelcol/refused_ids.go):
+            # RetCtx: refused-trace census from the SDK (runtime/plugins/otelcol/refused_ids.go):
             # the append-only (trace ID, flags) records and a JSON summary, per service pod. The
             # point's delta is after[len(before):]; refused_union.py takes the union across services.
             # Only pods that carry the SDK serve it: the no-tracing build has no SDK and no
             # BRIDGE_KIND (run_dsb_sn_nw.verify_deployment asserts its absence there).
             has_sdk = any(e.get('name') == 'BRIDGE_KIND' for c in pod['spec']['containers'] for e in c.get('env', []))
             if ip and '-service-' in name and has_sdk:
-                # Tomislav-RetCtx (user 2026-09-24): the full record log is downloaded only for loss experiments
+                # RetCtx (user 2026-09-24): the full record log is downloaded only for loss experiments
                 # (RETCTX_REFUSED_BIN=on); every snapshot used to re-fetch the whole append-only log (up to ~250 MB per
                 # service), allocating it inside the app at the edges of each measurement window.
                 if os.environ.get('RETCTX_REFUSED_BIN') == 'on':
                     jobs.append((pool.submit(get_bytes, f'http://{ip}:9464/retctx/refused'), 'refused-bin', name))
                 jobs.append((pool.submit(get_http, f'http://{ip}:9464/retctx/refused/summary'), 'refused', name))
             if '-service-' in name or name.startswith(('otelcol-', 'otelgw-', 'clickhouse-', 'jaeger-', 'elasticsearch-')):
-                # Tomislav-RetCtx (2026-09-25): RETCTX_LOG_TAIL (default 2000; -1 = whole log) -- per-second SDK / agent
+                # RetCtx (2026-09-25): RETCTX_LOG_TAIL (default 2000; -1 = whole log) -- per-second SDK / agent
                 # counters over a whole 600 s bursty point need more than 2000 lines (error lines flood the tail)
                 jobs.append((pool.submit(kube, namespace, 'logs', name, f"--tail={os.environ.get('RETCTX_LOG_TAIL', '2000')}"), 'logs', name))
-        # Tomislav-RetCtx (2026-10-30): node-10 and node-11 too (fit_cluster_8core_sn places usertimeline-db, urlshorten-db
+        # RetCtx (2026-10-30): node-10 and node-11 too (fit_cluster_8core_sn places usertimeline-db, urlshorten-db
         # and userid there; the hotel fit uses node-10..14 for stores)
         for i in range(1, 15):
             node = f'node-{i}'
@@ -222,7 +225,7 @@ def counter_deltas(before, after):
             if not any(word in name for word in ('accepted_spans', 'refused_spans', 'sent_spans',
                                                   'send_failed_spans', 'enqueue_failed_spans')):
                 continue
-            # Tomislav-RetCtx: counters first appear when an event occurs;
+            # RetCtx: counters first appear when an event occurs;
             # disappearing counters are missing evidence, not zero deltas.
             if name not in current:
                 resets.append(pod + '/' + name + '/missing')
@@ -239,14 +242,14 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
     """workload: optional plan['workload'] block (dsb_hotel_seed.workload_for: 'lua', 'lua_env') that
     replaces the app table's default script and its environment (user 2026-10-29: request mixes).
     generator: optional plan['generator'] dict selecting a non-constant arrival process.
-    Tomislav-RetCtx: {'binary': path, 'dist': 'pareto', 'burst_alpha': f, 'burst_cap': f,
+    RetCtx: {'binary': path, 'dist': 'pareto', 'burst_alpha': f, 'burst_cap': f,
     'burst_epoch': 'Ns'} appends `-D pareto --burst-*` and runs that binary; the seed is the
     same RANDOM_SEED the Lua script gets, so the burst schedule is reproducible.
     None selects Poisson arrivals (`-D exp`), or BLUEPRINT_WRK_DIST (exp|fixed) if set; the
     mode is always passed explicitly, so an unpatched wrk binary cannot silently fall back to
     the fixed interval. {'dist': 'fixed'} reproduces pre-December runs."""
     directory.mkdir(parents=True, exist_ok=True)
-    # Tomislav-RetCtx: the 5k schedule needs 1,250 connections plus worker/Lua
+    # RetCtx: the 5k schedule needs 1,250 connections plus worker/Lua
     # descriptors. The login shell's 1,024 soft limit fails during initialization.
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     target = soft if soft == resource.RLIM_INFINITY else max(soft, 16384)
@@ -256,7 +259,7 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
         connections = max(1, math.ceil(rate * rate / 20000))
     threads = max(1, math.ceil(connections / 10))
     binary = generator.get('binary', 'wrk') if generator else 'wrk'
-    # Tomislav-RetCtx: the workload script and entry NodePort come from the app table
+    # RetCtx: the workload script and entry NodePort come from the app table
     # (SN: compose-post.lua on 23229, unchanged; hotel: search-hotels.lua on 23230).
     spec = APPS[app]
     lua, lua_env = (workload['lua'], workload['lua_env']) if workload else (spec['lua'], spec['lua_env'])
@@ -307,7 +310,7 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
 
 
 def owned_resources(namespace):
-    # Tomislav-RetCtx (2026-10-29): jobs too (the hotel seeding Job, dsb_hotel_seed.install)
+    # RetCtx (2026-10-29): jobs too (the hotel seeding Job, dsb_hotel_seed.install)
     items = json.loads(kube(namespace, 'get', 'deployments,daemonsets,services,configmaps,jobs', '-o', 'json'))['items']
     return [d for d in items if d['metadata'].get('labels', {}).get('retctx-e2e') or
             (d['metadata'].get('labels', {}).get('io.kompose.service') and d['metadata']['name'].endswith('-ctr'))]
@@ -332,11 +335,11 @@ def teardown(namespace, directory):
 
 
 def ready(namespace, variant, expected=33):
-    # Tomislav-RetCtx: 33 = 25 Blueprint deployments + 8 collectors; the clickhouse backend has 34.
+    # RetCtx: 33 = 25 Blueprint deployments + 8 collectors; the clickhouse backend has 34.
     deadline = time.monotonic() + 600
     while time.monotonic() < deadline:
         pods = json.loads(kube(namespace, 'get', 'pods', '-l', f'retctx-e2e={variant}', '-o', 'json'))['items']
-        # Tomislav-RetCtx (2026-10-29): a finished seeding Job's pod (phase Succeeded) is not a deployment pod
+        # RetCtx (2026-10-29): a finished seeding Job's pod (phase Succeeded) is not a deployment pod
         pods = [p for p in pods if p['status'].get('phase') != 'Succeeded']
         if len(pods) == expected and all(any(c['type'] == 'Ready' and c['status'] == 'True'
                                      for c in p['status'].get('conditions', [])) for p in pods):
@@ -393,7 +396,7 @@ def deploy_seed(case, directory, smoke):
     benchmark_storage.verify_documents(documents, namespace, directory / 'storage-verification.json')
     with (directory / 'seed.log').open('w') as log:
         execute([os.sys.executable, SEED, '--ip', '10.10.1.1', '--port', '23229', '--limit', '200'],
-                cwd='/users/tomislav/DeathStarBench/socialNetwork', timeout=900,
+                cwd=DSB_SOCIALNETWORK, timeout=900,
                 stdout=log, stderr=subprocess.STDOUT)
     output = (directory / 'seed.log').read_text()
     assert 'Failed:' not in output and re.findall(r'Succeeded:\s*(\d+)', output) == ['962', '37624'], output[-2000:]
@@ -407,14 +410,14 @@ def sample_traces(case, directory, window=None):
     services = json.loads(get_http(base + '/services'))
     names = [s for s in services.get('data', []) if app_of(case)['entry_trace_service'] in s]
     assert names, services
-    # Tomislav-RetCtx: Jaeger returns the MOST RECENT matches, so one limit=100 query
+    # RetCtx: Jaeger returns the MOST RECENT matches, so one limit=100 query
     # bounded to the measured window yields a 0.02-1 s slice from the END of the window
     # (measured: every n=5 point, and t=243-262 s of the 300 s bursty points). With
     # RETCTX_TRACE_SAMPLE_WINDOWS=N (default 1 = historical behaviour) the window is cut
     # into N equal sub-windows and 100/N traces are taken from each, so the sample spans
     # the whole point. The settle step re-fetches by trace ID and inherits the spread.
     windows = int(os.environ.get('RETCTX_TRACE_SAMPLE_WINDOWS', '1')) if window else 1
-    # Tomislav-RetCtx: RETCTX_TRACE_SAMPLE_SIZE traces in total (default 100 = Jaeger's historical
+    # RetCtx: RETCTX_TRACE_SAMPLE_SIZE traces in total (default 100 = Jaeger's historical
     # limit), RETCTX_TRACE_SAMPLE_ORDER=random asks the ClickHouse shim for a uniform draw across
     # each sub-window instead of the most-recent slice (Jaeger ignores the parameter).
     size = int(os.environ.get('RETCTX_TRACE_SAMPLE_SIZE', '100')) if window else 100
@@ -445,7 +448,7 @@ def sample_traces(case, directory, window=None):
 
 
 def capture_traces(case, directory, window=None):
-    # Tomislav-RetCtx: retain a sample at every rate before fresh-state teardown.
+    # RetCtx: retain a sample at every rate before fresh-state teardown.
     # Query failure is recorded without discarding completed load measurements.
     try:
         return sample_traces(case, directory, window)
@@ -455,13 +458,13 @@ def capture_traces(case, directory, window=None):
 
 
 def settle_trace_samples(case, directory):
-    # Tomislav-RetCtx: recent search results can be partial while ES indexes
+    # RetCtx: recent search results can be partial while ES indexes
     # asynchronously. Re-read the same IDs after the ramp, before state reset.
     pods = json.loads(kube(case['namespace'], 'get', 'pods', '-l',
                            f'retctx-e2e={case["variant"]}', '-o', 'json'))['items']
     collectors = [p['status']['podIP'] for p in pods if p['metadata']['name'].startswith('otelcol-')]
     jaeger = next(p['status']['podIP'] for p in pods if p['metadata']['name'].startswith('jaeger-'))
-    # Tomislav-RetCtx: the clickhouse backend has no Elasticsearch pod; its pending writes are the
+    # RetCtx: the clickhouse backend has no Elasticsearch pod; its pending writes are the
     # gateway collector's exporter queue instead.
     elastic = next((p['status']['podIP'] for p in pods if p['metadata']['name'].startswith('elasticsearch-')), None)
     gateways = [p['status']['podIP'] for p in pods if p['metadata']['name'].startswith('otelgw-')]
@@ -533,7 +536,7 @@ def settle_trace_samples(case, directory):
 
 
 def stop_observer(root):
-    path = Path('/users/tomislav/deployments/dsb-sn/cgpb-es-window-cpd-20260910/monitoring/monitor.pid')
+    path = Path.home() / 'deployments/dsb-sn/cgpb-es-window-cpd-20260910/monitoring/monitor.pid'
     if path.exists():
         pid = int(path.read_text().strip())
         cmdline = Path(f'/proc/{pid}/cmdline')

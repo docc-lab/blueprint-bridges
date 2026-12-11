@@ -56,7 +56,7 @@ type sizeDistribution struct {
 
 func validPayloadSize(n int) bool { return n >= 0 && n <= maxPayloadBytes }
 
-// Tomislav-RetCtx: normalize and sort point masses once, outside generation.
+// RetCtx: normalize and sort point masses once, outside generation.
 // Empirical samples become a histogram; input order has no sampling meaning.
 func compileDistribution(spec distributionSpec) (*sizeDistribution, error) {
 	if strings.TrimSpace(spec.Source) == "" {
@@ -154,7 +154,7 @@ func compileDistribution(spec distributionSpec) (*sizeDistribution, error) {
 	return d, nil
 }
 
-// Tomislav-RetCtx: a counter-based draw ties size to checkpoint ordinal and
+// RetCtx: a counter-based draw ties size to checkpoint ordinal and
 // seed, independent of worker scheduling, batch boundaries, or RPC completion.
 // These random values are for simulation, not cryptographic use.
 func mixSizeBits(x uint64) uint64 {

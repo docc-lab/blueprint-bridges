@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # Collector-throughput sweep: hold the app at a FIXED request rate, then ramp
 # the TracePressureService spammer (plain spans) and snapshot cluster otelcol
 # counters before/after each spam step. Pair with a file->/dev/null sink so the
@@ -12,8 +15,8 @@ SPAM_RPS=${4:-200}; STEP_SECS=${5:-30}; N_LIST=${6:-"0 100 250 500 1000 2000 350
 mkdir -p "$OUT_DIR"
 SNAP="$OUT_DIR/snapshots.tsv"
 POD_LABEL="io.kompose.service=otelcol-${VARIANT}-ctr"
-LUA=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua
-SPAMLUA=/users/tomislav/blueprint-docc-mod/utils/spam_post.lua
+LUA=$BP_REPO/examples/dsb_sn/scripts/compose-post.lua
+SPAMLUA=$BP_REPO/utils/spam_post.lua
 echo -e "time\tphase\tstep_rps\tcategory\tsource\tmetric\tvalue" > "$SNAP"
 
 NP_WRK=$(kubectl get svc "wrk2api-service-${VARIANT}-ctr" -o jsonpath='{.spec.ports[?(@.port==2000)].nodePort}')

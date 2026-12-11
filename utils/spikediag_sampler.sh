@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tomislav-RetCtx (user 2026-11-09: "You need to figure out what is causing this... Unexplained spikes are utterly
+# RetCtx (user 2026-11-09: "You need to figure out what is causing this... Unexplained spikes are utterly
 # unacceptable"): per-node kernel sampler for the latency-spike investigation. Runs ON a node (started over ssh by
 # spikediag_chain.sh), writes one block per tick to /var/tmp/spikediag.txt until /var/tmp/spikediag.stop exists or
 # DURATION seconds pass. Every counter is cumulative; the analysis (spikediag_analyze.py) differences them.
@@ -19,7 +19,7 @@
 #
 # usage (on the node): spikediag_sampler.sh [DURATION_S] [INTERVAL_S]
 DURATION=${1:-7200}; INTERVAL=${2:-0.5}
-# Tomislav-RetCtx (2026-11-09): /var/tmp, not /dev/shm: systemd-logind (RemoveIPC=yes) deletes a user's /dev/shm files
+# RetCtx (2026-11-09): /var/tmp, not /dev/shm: systemd-logind (RemoveIPC=yes) deletes a user's /dev/shm files
 # 10 s after the user is fully logged out, which lost three sampler files of the first instrumented run.
 OUT=/var/tmp/spikediag.txt; STOP=/var/tmp/spikediag.stop
 IF=$(ip -o -4 addr | awk '$4 ~ /^10\.10\.1\./{print $2; exit}')
@@ -53,7 +53,7 @@ while [ "$(date +%s)" -lt "$end" ] && [ ! -e "$STOP" ]; do
         "$(awk -F'total=' '/^some/{print $2}' $d/cpu.pressure 2>/dev/null)"
     done
     echo
-    # Tomislav-RetCtx (2026-11-09): TCP counters of each POD's network namespace (the tcp/ext lines above are the host
+    # RetCtx (2026-11-09): TCP counters of each POD's network namespace (the tcp/ext lines above are the host
     # namespace only, which never sees pod-to-pod traffic): any process of the pod reads its netns via /proc/<pid>/net.
     # podtcp <uid>=<RetransSegs>,<TCPTimeouts>,<TCPLossProbes>,<TCPSynRetrans>,<TCPSpuriousRTOs>,<TCPFastRetrans>,<CurrEstab>
     printf 'podtcp'

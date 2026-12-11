@@ -114,7 +114,7 @@ single replicas.
 
 ## Reverse checkpoints
 
-Tomislav-RetCtx: the same SDK leaf rejection and per-truss return routing are
+RetCtx: the same SDK leaf rejection and per-truss return routing are
 available in Hotel Reservation's generated instrumentation.
 
 ```bash
@@ -132,7 +132,7 @@ are retained. Each returned truss draws its reverse TTL from `--cpd`, or from
 are deprecated and no longer control SDK routing.
 See [SDK policy details](../../docs/dev/reverse_truss.md).
 
-Tomislav-RetCtx: add `--reverse-policy inverse_depth` for a per-truss `1/n`
+RetCtx: add `--reverse-policy inverse_depth` for a per-truss `1/n`
 acceptance chance, or `--reverse-policy depth_linear` to favor deeper receivers.
 For fixed p, use `--reverse-policy probability --reverse-probability 0.25`.
 The default remains TTL; all modes preserve original forward checkpoints.

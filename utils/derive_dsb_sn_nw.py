@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: derive a no-work root from a completed one, reusing its pinned images.
+"""RetCtx: derive a no-work root from a completed one, reusing its pinned images.
 
 Copies the selected case directories (pinned manifests, image digests), applies the
 current BACKEND_TUNING to the Jaeger/Elasticsearch Deployments, re-hashes the
@@ -8,6 +8,7 @@ manifests, writes a reduced plan (cases, repetitions) and links raw data under
 """
 import argparse
 import copy
+import getpass
 import hashlib
 import json
 import os
@@ -23,11 +24,11 @@ from prepare_dsb_sn_nw import (BACKEND_TUNING, BACKENDS, BRIDGES, CLICKHOUSE, CO
                                install_clickhouse_backend,
                                set_reverse, tune_backend)
 from prepare_dsb_sn_e2e import environment
-from dsb_apps import APPS, app_name, set_cache_args  # Tomislav-RetCtx: per-application constants (default app 'sn')
-import dsb_hotel_seed  # Tomislav-RetCtx (user 2026-10-29): larger hotel dataset, request mixes
+from dsb_apps import APPS, app_name, set_cache_args  # RetCtx: per-application constants (default app 'sn')
+import dsb_hotel_seed  # RetCtx (user 2026-10-29): larger hotel dataset, request mixes
 from run_dsb_sn_e2e import now
 
-STORAGE = Path('/storage/tomislav-retctx-e2e')
+STORAGE = Path(os.environ.get('BLUEPRINT_E2E_STORAGE', f'/storage/{getpass.getuser()}-retctx-e2e'))
 COLLECTOR_PIPELINE_NOTE = {
     'passthrough': 'passthrough: OTLP/gRPC -> batch(8192, 200ms) -> OTLP -> Jaeger -> Elasticsearch; '
                    'no memory_limiter, no priority processor (collectors must not shed)',
@@ -42,10 +43,10 @@ COLLECTOR_PIPELINE_NOTE['admission500m'] = (COLLECTOR_PIPELINE_NOTE['admission']
 COLLECTOR_PIPELINE_NOTE['admission6040'] = (COLLECTOR_PIPELINE_NOTE['admission'].replace(
     'soft 50 / hard 70', 'soft 40 / hard 60').replace('70/20', '60/20') +
     '; thresholds lowered so every configuration sheds before its knee')
-# Tomislav-RetCtx: fast exporter retry; see prepare_dsb_sn_nw.COLLECTOR_PROFILES['admission6040fr'].
+# RetCtx: fast exporter retry; see prepare_dsb_sn_nw.COLLECTOR_PROFILES['admission6040fr'].
 COLLECTOR_PIPELINE_NOTE['admission6040fr'] = (COLLECTOR_PIPELINE_NOTE['admission6040'] +
                                               '; exporter retry_on_failure 200 ms initial / 1 s max (default 5 s / 30 s)')
-# Tomislav-RetCtx: OpenTelemetry Helm-chart default memory percentages; see prepare_dsb_sn_nw.COLLECTOR_PROFILES.
+# RetCtx: OpenTelemetry Helm-chart default memory percentages; see prepare_dsb_sn_nw.COLLECTOR_PROFILES.
 COLLECTOR_PIPELINE_NOTE['admissionotel'] = (COLLECTOR_PIPELINE_NOTE['admission'].replace(
     'soft 50 / hard 70', 'soft 55 / hard 80 (OTel Helm defaults: limit 80, spike 25)').replace('70/20', '80/25'))
 COLLECTOR_PIPELINE_NOTE['admissionotel500m'] = (COLLECTOR_PIPELINE_NOTE['admissionotel'] +
@@ -74,7 +75,7 @@ def retune_collectors(documents, kind, variant, profile, backend='jaeger', app='
                       collector_image=None, priority_receiver=False, priority_queue=False, pprof=False,
                       compression=None, discovery=None):
     """Replace the collector ConfigMap and DaemonSet resources for a different profile.
-    Tomislav-RetCtx: priority_extra / gomaxprocs ('auto' = the agent's CPU limit) / collector_image
+    RetCtx: priority_extra / gomaxprocs ('auto' = the agent's CPU limit) / collector_image
     (a digest reference) are optional collector-behaviour switches; None leaves everything as before."""
     spec = COLLECTOR_PROFILES[profile]
     config = collector_config(kind, variant, profile, backend, app=app, priority_extra=priority_extra,
@@ -112,15 +113,15 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
            ramp_passes=None, pass_gap_seconds=60, first_pass=1, repeat_grid=False, seeds=None, trace_capture=True,
            census=False, hotel_seed=None, workload=None, lua_env=None, probe=None, redis_save=None, fresh_points=None):
     assert backend in BACKENDS, backend
-    # Tomislav-RetCtx (user 2026-10-29): hotel_seed = dsb_hotel_seed spec text ('hotels=2000,users=5000,
+    # RetCtx (user 2026-10-29): hotel_seed = dsb_hotel_seed spec text ('hotels=2000,users=5000,
     # reservations=20'): every hotel case gets a seeding Job and wait-seed init containers (real work only; the
     # zero-work variant touches no database); workload = 'search' | 'mixed' (hotel), 'compose' | 'mixed' (SN).
     seed_spec = dsb_hotel_seed.parse_spec(hotel_seed) if hotel_seed else None
-    # Tomislav-RetCtx: which Jaeger+ES sizing (prepare_dsb_sn_nw.STORE_TUNINGS): the no-work
+    # RetCtx: which Jaeger+ES sizing (prepare_dsb_sn_nw.STORE_TUNINGS): the no-work
     # matrix's tuned store, or the SN real-work e2e campaign's (user 2026-09-23 for hotel).
     # (clickhouse backend: no Jaeger/ES at all, so no store tuning is recorded)
     tuning = STORE_TUNINGS[store] if backend == 'jaeger' else None
-    # Tomislav-RetCtx: the usual source is a COMPLETED campaign, whose pinned digests are
+    # RetCtx: the usual source is a COMPLETED campaign, whose pinned digests are
     # reused without rebuilding. A freshly prepared+built root has never run, so there is no
     # run-complete.json to check; its own build status is the equivalent guarantee, and the
     # application-source hashes and monitor come from the campaign being compared against
@@ -176,10 +177,10 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
             tuned = [d['metadata']['name'] for d in documents if d and tune_backend(d, tuning)]
             assert len(tuned) == 2, tuned
         app = app_name(entry)
-        # Tomislav-RetCtx: memcached server arguments (dsb_apps cache_args; hotel only)
+        # RetCtx: memcached server arguments (dsb_apps cache_args; hotel only)
         caches = set_cache_args(documents, APPS[app])
         assert caches == (3 if app in ('hotel', 'hotelnw') else 0), (app, caches)
-        # Tomislav-RetCtx: collector-behaviour switches (all None = unchanged). The agents' priority
+        # RetCtx: collector-behaviour switches (all None = unchanged). The agents' priority
         # processor gets us_margin_mode; the gateway's gets us_margin_mode and lp_refusal_code.
         agent_extra = dict({'us_margin_mode': us_margin_mode} if us_margin_mode else {},
                            **({'cpu_shed_threshold': cpu_shed_threshold} if cpu_shed_threshold else {}),
@@ -188,27 +189,27 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
                              **({'lp_refusal_code': gateway_lp_refusal} if gateway_lp_refusal else {}),
                              **({'cpu_shed_threshold': gateway_cpu_shed_threshold} if gateway_cpu_shed_threshold else {}),
                              **({'cpu_target': gateway_cpu_target} if gateway_cpu_target else {}))
-        # Tomislav-RetCtx: checkpoint-policy override (--reverse-policy / --cpd-min / --cpd-max) on the app's default.
+        # RetCtx: checkpoint-policy override (--reverse-policy / --cpd-min / --cpd-max) on the app's default.
         discovery = dict(APPS[app]['discovery'], **discovery_override) if discovery_override else None
         config = retune_collectors(documents, entry['kind'], entry['variant'], profile, backend, app,
                                    priority_extra=agent_extra, gomaxprocs=gomaxprocs, collector_image=collector_image,
                                    priority_receiver=priority_receiver, priority_queue=priority_queue, pprof=pprof,
                                    compression=agent_compression, discovery=discovery)
         if backend == 'clickhouse':
-            # Tomislav-RetCtx: Jaeger+Elasticsearch out, gateway collector + ClickHouse + shim in.
+            # RetCtx: Jaeger+Elasticsearch out, gateway collector + ClickHouse + shim in.
             namespace = next(d['metadata']['namespace'] for d in documents if d and d.get('kind') == 'DaemonSet')
             gateway = install_clickhouse_backend(documents, entry['kind'], entry['variant'], profile, namespace,
                                                  gateway_cpu=gateway_cpu, priority_extra=gateway_extra or None,
                                                  gomaxprocs=gomaxprocs, priority_receiver=priority_receiver,
                                                  priority_queue=gateway_priority_queue, pprof=pprof)
             (case / 'gateway.yaml').write_text(yaml.safe_dump(gateway, sort_keys=False))
-        # Tomislav-RetCtx: response-path propagation only exists for the bridges.
+        # RetCtx: response-path propagation only exists for the bridges.
         # run_dsb_sn_nw.verify_deployment expects REVERSE_TRUSS=off on every non-bridge
         # kind regardless of the campaign's setting, so applying the campaign value to
         # vanilla or no-tracing produces a deployment the runner refuses. Honour the
         # same rule here rather than emitting manifests that cannot be deployed.
         kind_reverse = reverse if entry['kind'] in BRIDGES else 'off'
-        # Tomislav-RetCtx: SDK one-shot retry (runtime/plugins/otelcol/sdk_retry.go). 'priority' =
+        # RetCtx: SDK one-shot retry (runtime/plugins/otelcol/sdk_retry.go). 'priority' =
         # bridges retry refused checkpoint batches once and suppress LP meanwhile (BRIDGES_RETRY=hp),
         # vanilla retries every refused batch once (=all); no-tracing has no SDK.
         retry_mode = {'priority': 'hp' if entry['kind'] in BRIDGES else 'all'}.get(sdk_retry) if entry['kind'] != 'nt' else None
@@ -218,7 +219,7 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
                     for container in doc['spec']['template']['spec']['containers']:
                         environment(container, dict({'BRIDGES_RETRY': retry_mode},
                                                     **({'BRIDGES_RETRY_DELAY_MS': sdk_retry_delay_ms} if sdk_retry_delay_ms else {})))
-        # Tomislav-RetCtx: explicit memory-based GC policy for every application process (user
+        # RetCtx: explicit memory-based GC policy for every application process (user
         # 2026-09-24): GOGC=off + GOMEMLIMIT=<budget>, identical for every kind. Under the default
         # GOGC=100 a process collects each time its heap doubles its live size, so GC frequency tracks
         # live-heap size: the tiny-heap no-tracing compose-post (16 MB) collected several times as
@@ -231,7 +232,7 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
                     for container in doc['spec']['template']['spec']['containers']:
                         environment(container, dict({'GOGC': 'off', 'GOMEMLIMIT': app_gc_memlimit},
                                                     **({'GODEBUG': 'gctrace=1'} if app_gctrace else {})))
-        # Tomislav-RetCtx (2026-09-25): loss experiments switch the SDK refused-trace census on
+        # RetCtx (2026-09-25): loss experiments switch the SDK refused-trace census on
         # (runtime/plugins/otelcol/refused_ids.go; off by default in the final images, never on in performance runs).
         if census:
             for doc in documents:
@@ -240,7 +241,7 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
                         # RETCTX_REFUSED_RECORDS=on keeps the per-trace (ID, flags) records the runner fetches
                         # (RETCTX_REFUSED_BIN=on) for the exact cross-service union; without it only counters exist
                         environment(container, {'RETCTX_REFUSED_CENSUS': 'on', 'RETCTX_REFUSED_RECORDS': 'on'})
-        # Tomislav-RetCtx: opt-in in-app CPU profiling (runtime/plugins/otelcol/pprof.go, BRIDGES_PPROF).
+        # RetCtx: opt-in in-app CPU profiling (runtime/plugins/otelcol/pprof.go, BRIDGES_PPROF).
         if app_pprof:
             for doc in documents:
                 if doc and doc.get('kind') == 'Deployment' and '-service-' in doc['metadata']['name']:
@@ -313,7 +314,7 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
                 gateway_priority_queue=gateway_priority_queue, agent_compression=agent_compression,
                 app_gc_memlimit=app_gc_memlimit, app_gctrace=app_gctrace, discovery_override=discovery_override,
                 **({'census': True} if census else {}), case_order_note='single kind; no rotation')
-    # Tomislav-RetCtx: stationary / bursty runs override the inherited ramp grid. The
+    # RetCtx: stationary / bursty runs override the inherited ramp grid. The
     # generator block is what run_wrk reads; peak_multiplier sizes the connection pool
     # for the largest epoch (cap / E[x] for the truncated Pareto), and the realised
     # offered rate of a heavy-tailed run is sent_requests / duration, not -R.
@@ -327,28 +328,28 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
         plan['generator'] = dict(generator, peak_multiplier=cap / norm, min_multiplier=1 / norm,
                                  expected_x=norm, note='rate multiplier per epoch = truncated-Pareto(alpha) on '
                                  '[1,cap] / E[x]; E[g]=1 in expectation, realised mean varies per window')
-    # Tomislav-RetCtx (user 2026-09-24): per-kind plateau stop and adaptive knee windows (run_dsb_sn_nw.knee_windows)
+    # RetCtx (user 2026-09-24): per-kind plateau stop and adaptive knee windows (run_dsb_sn_nw.knee_windows)
     if plateau_stop:
         plan['plateau_stop'] = {'flat_points': 3, 'min_gain': 0.01}
     if knee_windows:
         plan['knee_windows'] = {'from_fraction': 0.7, 'min_windows': 2, 'max_windows': 8, 'ci': 0.15,
                                 'bootstrap': 200, 'settle_seconds': 30, 'gap_seconds': 8}
-    # Tomislav-RetCtx (user 2026-09-24): performance runs without trace sampling (loss evaluated separately)
+    # RetCtx (user 2026-09-24): performance runs without trace sampling (loss evaluated separately)
     if not trace_capture:
         plan['trace_capture'] = False
-    # Tomislav-RetCtx (user 2026-11-05): fixed-rate probe points before and after every ramp (run_dsb_sn_nw.probe):
+    # RetCtx (user 2026-11-05): fixed-rate probe points before and after every ramp (run_dsb_sn_nw.probe):
     # CPU per request at one sub-knee rate, reported for every kind, and the drift between the two as the check
     # that the ramp ran at a steady state.
     if probe:
         plan['probe'] = probe
-    # Tomislav-RetCtx (user 2026-11-06: "investigate if avoiding snapshots or altering snapshotting settings changes the
+    # RetCtx (user 2026-11-06: "investigate if avoiding snapshots or altering snapshotting settings changes the
     # intermittent bad points"): the Redis caches' RDB snapshot schedule (CONFIG SET save), applied right after the
     # deploy (run_dsb_sn_nw.configure_redis); '' turns snapshots off. Omitted = the image default, as upstream
     # DeathStarBench (docker-compose: plain redis; helm: a redis.conf without save lines), i.e.
     # "3600 1 300 100 60 10000".
     if redis_save is not None:
         plan['redis_save'] = redis_save
-    # Tomislav-RetCtx (user 2026-11-11: "perhaps we need to reset every single time and then run a warmup and then just the
+    # RetCtx (user 2026-11-11: "perhaps we need to reset every single time and then run a warmup and then just the
     # main rate ... a fresher and better start every single time"): every ramp point gets its own fresh deployment
     # (teardown, deploy, seeding, the usual settle and warm-up, the prefill), then warmup_seconds at the point's own
     # rate, then the measured seconds_per_rate (run_dsb_sn_nw.fresh_point). The workload only adds data, so in one
@@ -360,11 +361,11 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
         plan['fresh_points'] = dict(fresh_points, note='one fresh deployment per point: teardown, deploy, seeding, '
                                     'settle + warm-up + prefill, then warmup_seconds at the point rate (wrk2, not '
                                     'measured), then the measured point')
-    # Tomislav-RetCtx (user 2026-10-29): the request mix and the seeded dataset are the campaign's, recorded in the plan
+    # RetCtx (user 2026-10-29): the request mix and the seeded dataset are the campaign's, recorded in the plan
     if workload:
         plan['workload'] = dsb_hotel_seed.workload_for(app_name(cases[0]), workload, seed_spec)
         plan['request'] = plan['workload']['request']
-        # Tomislav-RetCtx (user 2026-10-30): workload knobs exported to the Lua script (search-hotels.lua
+        # RetCtx (user 2026-10-30): workload knobs exported to the Lua script (search-hotels.lua
         # STAY_MIN_NIGHTS / STAY_MAX_NIGHTS), recorded in the plan and in every point's command.json
         if lua_env:
             plan['workload']['lua_env'].update(lua_env)
@@ -376,17 +377,17 @@ def derive(source, root, kinds, repetitions, note, profile='passthrough', revers
         plan['seeding'] = ('seed_hotels.js Job seeds every database before its service starts (dsb_hotel_seed.install); '
                            'the constructors add their stock rows; run_dsb_sn_nw.check_initialized expects stock + the '
                            "Job's marker counts exactly, zero restarts, a live probe, then the warm-up")
-    # Tomislav-RetCtx: explicit per-repetition wrk2 seeds (e.g. extra fresh-deploy passes that must not reuse a seed)
+    # RetCtx: explicit per-repetition wrk2 seeds (e.g. extra fresh-deploy passes that must not reuse a seed)
     if seeds:
         assert len(seeds) == repetitions, (seeds, repetitions)
         plan['seeds'] = list(seeds)
-    # Tomislav-RetCtx (user 2026-09-24): fresh deployment per repetition, repetition 1's plateau grid reused
+    # RetCtx (user 2026-09-24): fresh deployment per repetition, repetition 1's plateau grid reused
     if repeat_grid:
         assert plateau_stop and repetitions > 1 and not ramp_passes, 'repeat_grid needs --plateau-stop, --repetitions > 1'
         if len(plan['seeds']) < repetitions:  # one seed per repetition, spaced as the ramp-pass seeds (+1000)
             plan['seeds'] = [plan['seeds'][0] + 1000 * k for k in range(repetitions)]
         plan['repeat_grid'] = True
-    # Tomislav-RetCtx (user 2026-09-24): N back-to-back full ramps per deployment (run_dsb_sn_nw climb / passes)
+    # RetCtx (user 2026-09-24): N back-to-back full ramps per deployment (run_dsb_sn_nw climb / passes)
     if ramp_passes:
         plan['ramp_passes'] = {'passes': ramp_passes, 'gap_seconds': pass_gap_seconds,
                                'grid': 'pass 1 climbs to the plateau; passes 2..N re-run its rates, no redeploy'}
@@ -504,7 +505,7 @@ if __name__ == '__main__':
     parser.add_argument('--sdk-retry-delay-ms', type=int, default=None, help='BRIDGES_RETRY_DELAY_MS (SDK default 300)')
     parser.add_argument('--generator', choices=('pareto',), default=None,
                         help='bursty arrival process via the patched wrk2 (utils/wrk2/pareto.patch, see run_wrk)')
-    parser.add_argument('--wrk-binary', default='/users/tomislav/DeathStarBench/wrk2/wrk')
+    parser.add_argument('--wrk-binary', default=shutil.which('wrk') or '/usr/local/bin/wrk')
     parser.add_argument('--burst-alpha', type=float, default=1.5)
     parser.add_argument('--burst-cap', type=float, default=4.0)
     parser.add_argument('--burst-epoch', default='1s')

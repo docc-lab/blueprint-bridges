@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: prepare the zero-work ("no-work") Social Network ramp manifests.
+"""RetCtx: prepare the zero-work ("no-work") Social Network ramp manifests.
 
 Paper section 5.4 / July 2026 campaign regime: the `snnw` workflow (identical call
 graph, no database/cache/compute work), passthrough collectors (batch only) at
@@ -21,13 +21,13 @@ import subprocess
 import yaml
 
 from prepare_dsb_sn_e2e import REPO, DSB, REGISTRY, write_json, command, environment
-from dsb_apps import APPS  # Tomislav-RetCtx: per-application constants (default app 'sn')
+from dsb_apps import APPS  # RetCtx: per-application constants (default app 'sn')
 
 KINDS = ('nt', 'v', 'pb', 'cgpb', 'sb')
 BRIDGES = ('pb', 'cgpb', 'sb')
 # (kind, head-sampling ratio) -> case name. Order is the campaign order (N=1).
 CASES = [(kind, 1.0) for kind in KINDS] + [(kind, 0.1) for kind in ('v', 'pb', 'cgpb', 'sb')]
-# Tomislav-RetCtx: two collector profiles.
+# RetCtx: two collector profiles.
 #  passthrough - batch only, nothing sheds on purpose (original 5.4 overhead regime).
 #  admission   - the real-work e2e pipeline: memory_limiter (vanilla / no-tracing) or the
 #                priority processor (bridges), so shedding is explicit, attributable and
@@ -64,7 +64,7 @@ COLLECTOR_PROFILES = {
     # but well below those peaks, so every configuration sheds before its knee.
     'admission6040': {'resources': {'cpu': '1', 'memory': '256Mi'},
                       'env': {'GOMEMLIMIT': '230MiB', 'GOGC': 100, 'GC_INTERVAL_SEC': 0}},
-    # Tomislav-RetCtx: admission6040fr = admission6040 with a fast exporter retry. Jaeger's
+    # RetCtx: admission6040fr = admission6040 with a fast exporter retry. Jaeger's
     # 10,000-span collector queue overflows on any Elasticsearch hiccup and answers
     # Unavailable; with the default 5 s initial / 30 s max backoff each rejection parks one of
     # the ten sending-queue consumers for 5-28 s, the exporter drain falls (79.8k spans/s clean
@@ -74,7 +74,7 @@ COLLECTOR_PROFILES = {
     # is left small on purpose: the collector's 256 Mi stays the only buffer in the path.
     'admission6040fr': {'resources': {'cpu': '1', 'memory': '256Mi'},
                         'env': {'GOMEMLIMIT': '230MiB', 'GOGC': 100, 'GC_INTERVAL_SEC': 0}},
-    # Tomislav-RetCtx: admissionotel = admission6040 with the OpenTelemetry Collector Helm chart's
+    # RetCtx: admissionotel = admission6040 with the OpenTelemetry Collector Helm chart's
     # default memory_limiter percentages (limit 80, spike 25 -> refuse-all at 55 percent, GC at 80;
     # 141 / 205 MiB of the 256 Mi cgroup) instead of 40/60. Same CPU, memory, GOMEMLIMIT, retry,
     # batch, pipeline. Motivation (2026-09-22): at 40/60 the priority processor's derived LP-shed
@@ -82,7 +82,7 @@ COLLECTOR_PROFILES = {
     # agent's steady heap, so it sheds two thirds of its LP with an idle pipeline behind it.
     'admissionotel': {'resources': {'cpu': '1', 'memory': '256Mi'},
                       'env': {'GOMEMLIMIT': '230MiB', 'GOGC': 100, 'GC_INTERVAL_SEC': 0}},
-    # Tomislav-RetCtx (user 2026-09-23, hotel real-work): the SN real-work agent budget
+    # RetCtx (user 2026-09-23, hotel real-work): the SN real-work agent budget
     # (500m / 256 Mi, as admission500m) with the OpenTelemetry Collector Helm defaults of
     # admissionotel (priority soft 55 / hard 80, memory_limiter 80 / 25 -> 141 / 205 MiB).
     'admissionotel500m': {'resources': {'cpu': '500m', 'memory': '256Mi'},
@@ -93,9 +93,9 @@ COLLECTOR_PROFILES = {
 # profile -> (priority soft%, priority hard%, memory_limiter limit%, spike%)
 ADMISSION_THRESHOLDS = {'admission6040': (40, 60, 60, 20), 'admission6040fr': (40, 60, 60, 20),
                         'admissionotel': (55, 80, 80, 25), 'admissionotel500m': (55, 80, 80, 25)}
-# Tomislav-RetCtx: profile -> (exporter retry initial_interval, max_interval); default 5s / 30s.
+# RetCtx: profile -> (exporter retry initial_interval, max_interval); default 5s / 30s.
 EXPORTER_RETRY = {'admission6040fr': ('200ms', '1s')}
-# Tomislav-RetCtx: alternative trace store. 'jaeger' is the Blueprint default (Jaeger v1 +
+# RetCtx: alternative trace store. 'jaeger' is the Blueprint default (Jaeger v1 +
 # Elasticsearch on node-9). 'clickhouse' replaces both with (a) a GATEWAY collector on node-9
 # running the same priority processor / memory_limiter as the agents plus the ClickHouse
 # exporter (the paper's Step 5 collector in front of the backend), (b) a single ClickHouse
@@ -105,7 +105,7 @@ EXPORTER_RETRY = {'admission6040fr': ('200ms', '1s')}
 # forward the per-batch bridges-priority gRPC header to the gateway (headers_setter
 # extension + batch metadata_keys) so the gateway's priority processor sees LP vs HP.
 BACKENDS = ('jaeger', 'clickhouse')
-# Tomislav-RetCtx (2026-10-29): the registry was rebuilt empty on October 9; clickhouse/clickhouse-server:24.8 and
+# RetCtx (2026-10-29): the registry was rebuilt empty on October 9; clickhouse/clickhouse-server:24.8 and
 # python:3.12-slim were pulled from Docker Hub and pushed, these are their digests there (state/hotel_dataset_chain.sh).
 CLICKHOUSE = {
     'image': '10.10.1.1:30000/clickhouse-server@sha256:a968cf31cfa238623418355240a7e88030bdb0119aa4a03ca39686b35a1ab34e',
@@ -122,7 +122,7 @@ GATEWAY = {'resources': {'cpu': '4', 'memory': '2Gi'},
 COLLECTOR_RESOURCES = COLLECTOR_PROFILES['passthrough']['resources']
 COLLECTOR_ENV = COLLECTOR_PROFILES['passthrough']['env']
 DISCOVERY = dict(APPS['sn']['discovery'])  # SN; other apps: APPS[app]['discovery']
-# Tomislav-RetCtx: trace-store tuning (2026-09-16). The n=3 run showed the ingest
+# RetCtx: trace-store tuning (2026-09-16). The n=3 run showed the ingest
 # ceiling (~30k spans/s) was Elasticsearch at 7.5 of 8 cores while Jaeger used 2.5
 # of 24: Jaeger's default nested tag mapping made ~12 Lucene docs per span. Store
 # tags as object fields, move the CPU to Elasticsearch, drop the unplaceable
@@ -155,7 +155,7 @@ def case_name(kind, ratio):
 def collector_config(kind, variant, profile='passthrough', backend='jaeger', app='sn', priority_extra=None,
                      priority_receiver=False, priority_queue=False, pprof=False, compression=None, discovery=None):
     """Collector pipeline for a no-work case. See COLLECTOR_PROFILES for the two regimes.
-    Tomislav-RetCtx: priority_extra (e.g. {'us_margin_mode': 'backlog'}) is merged into the
+    RetCtx: priority_extra (e.g. {'us_margin_mode': 'backlog'}) is merged into the
     bridges' priority processor config; None keeps the pre-existing config byte for byte."""
     assert profile in COLLECTOR_PROFILES, profile
     assert backend in BACKENDS, backend
@@ -199,7 +199,7 @@ def collector_config(kind, variant, profile='passthrough', backend='jaeger', app
                 'spike_limit_percentage': spike}
             config['service']['pipelines']['traces']['processors'] = ['memory_limiter', 'batch']
     if backend == 'clickhouse':
-        # Tomislav-RetCtx: agents export to the gateway. The priority processor classifies a
+        # RetCtx: agents export to the gateway. The priority processor classifies a
         # batch by the bridges-priority gRPC header the SDK stamps on the request; the OTLP
         # exporter does not forward client metadata on its own, so the batch processor keeps
         # one batcher per header value and headers_setter re-emits it on the outgoing request.
@@ -218,11 +218,11 @@ def collector_config(kind, variant, profile='passthrough', backend='jaeger', app
     if pprof:
         use_pprof(config)
     if compression and 'otlp' in config['exporters']:
-        # Tomislav-RetCtx: OTLP exporter compression (default gzip). Profiles (2026-09-23): gzip was
+        # RetCtx: OTLP exporter compression (default gzip). Profiles (2026-09-23): gzip was
         # 61 % of a node agent's CPU and gunzip 39 % of the gateway's; the hop stays in-cluster.
         config['exporters']['otlp']['compression'] = compression
     if kind in BRIDGES:
-        # Tomislav-RetCtx: discovery overrides the app's checkpoint policy (dsb_apps) when given.
+        # RetCtx: discovery overrides the app's checkpoint policy (dsb_apps) when given.
         config['receivers']['configdiscovery'] = {'endpoint': ':8080', 'config_map': dict(discovery or APPS[app]['discovery'])}
         config['exporters']['debug/config'] = {'verbosity': 'basic'}
         config['service']['pipelines']['logs/configdiscovery'] = {
@@ -231,7 +231,7 @@ def collector_config(kind, variant, profile='passthrough', backend='jaeger', app
 
 
 def use_pprof(config):
-    """Tomislav-RetCtx: pprof extension on :1777 (CPU profiles of the collector; measurement only)."""
+    """RetCtx: pprof extension on :1777 (CPU profiles of the collector; measurement only)."""
     config.setdefault('extensions', {})['pprof'] = {'endpoint': '0.0.0.0:1777'}
     config['service'].setdefault('extensions', [])
     if 'pprof' not in config['service']['extensions']:
@@ -239,7 +239,7 @@ def use_pprof(config):
 
 
 def use_priority_queue(config, exporter='otlp'):
-    """Tomislav-RetCtx: strict-priority queue stage (contrib fork priorityprocessor mode: queue).
+    """RetCtx: strict-priority queue stage (contrib fork priorityprocessor mode: queue).
     Pipeline priority -> batch -> priority/queue, and the exporter's sending_queue OFF so the
     backlog builds in the queue stage's separate HP/LP FIFOs (HP always sent first, queued LP
     evicted to admit a checkpoint at soft/hard) instead of in the exporter's single FIFO. The
@@ -263,7 +263,7 @@ def use_priority_queue(config, exporter='otlp'):
 
 
 def use_priority_receiver(config, max_recv_msg_size_mib=None):
-    """Tomislav-RetCtx: swap the stock OTLP receiver for 'priorityotlp' (the priority processor's
+    """RetCtx: swap the stock OTLP receiver for 'priorityotlp' (the priority processor's
     pre-decode admission receiver, contrib fork processor/priorityprocessor/priorityotlpreceiver)
     on the traces pipeline. Same endpoint, include_metadata on; only bridges carry priorities."""
     grpc = {'endpoint': '0.0.0.0:4317', 'include_metadata': True}
@@ -276,7 +276,7 @@ def use_priority_receiver(config, max_recv_msg_size_mib=None):
 
 def gateway_config(kind, variant, profile, priority_extra=None, priority_receiver=False, priority_queue=False,
                    pprof=False):
-    """Tomislav-RetCtx: the node-9 gateway collector: OTLP in, same admission processor as the
+    """RetCtx: the node-9 gateway collector: OTLP in, same admission processor as the
     agents, large batches, ClickHouse out. Client metadata is kept so the priority header the
     agents forward reaches the priority processor."""
     soft, hard, limit, spike = ADMISSION_THRESHOLDS.get(profile, (50, 70, 70, 20))
@@ -352,7 +352,7 @@ def _service(name, variant, namespace, ports):
 
 def install_clickhouse_backend(documents, kind, variant, profile, namespace, gateway_cpu=None, priority_extra=None,
                                gomaxprocs=None, priority_receiver=False, priority_queue=False, pprof=False):
-    """Tomislav-RetCtx: rewrite a Blueprint manifest in place for the 'clickhouse' backend.
+    """RetCtx: rewrite a Blueprint manifest in place for the 'clickhouse' backend.
 
     Removes Elasticsearch, turns the jaeger-<variant>-ctr Deployment into the Jaeger-API shim
     (same name and Service, so pod discovery by prefix keeps working), and adds the ClickHouse
@@ -417,7 +417,7 @@ def install_clickhouse_backend(documents, kind, variant, profile, namespace, gat
     documents.append(_deployment(gw_name, variant, namespace, {
         'name': gw_name, 'image': collector_image, 'imagePullPolicy': 'IfNotPresent',
         'args': ['--config=/etc/otelcol/gw/config.yaml'],
-        # Tomislav-RetCtx: gomaxprocs='auto' pins GOMAXPROCS to the gateway's CPU limit (Go 1.24 does
+        # RetCtx: gomaxprocs='auto' pins GOMAXPROCS to the gateway's CPU limit (Go 1.24 does
         # not read the cgroup quota; unset it uses every core of the node).
         'env': [{'name': k, 'value': str(v)} for k, v in GATEWAY['env'].items()] +
                ([{'name': 'GOMAXPROCS', 'value': str(cpu_count(gw_resources['cpu']))}] if gomaxprocs == 'auto' else []),
@@ -442,14 +442,14 @@ def install_clickhouse_backend(documents, kind, variant, profile, namespace, gat
 
 
 def cpu_count(quantity):
-    """Tomislav-RetCtx: whole CPUs for GOMAXPROCS from a k8s CPU quantity ('500m' -> 1, '2' -> 2)."""
+    """RetCtx: whole CPUs for GOMAXPROCS from a k8s CPU quantity ('500m' -> 1, '2' -> 2)."""
     import math
     q = str(quantity)
     return max(1, math.ceil(float(q[:-1]) / 1000 if q.endswith('m') else float(q)))
 
 
 def app_gomaxprocs(quantity):
-    """Tomislav-RetCtx (user 2026-11-08: "set each container's gomaxprocs to something reasonable for its cpu limit"):
+    """RetCtx (user 2026-11-08: "set each container's gomaxprocs to something reasonable for its cpu limit"):
     GOMAXPROCS for an application service with this CPU limit, the value the Go runtime itself picks in a container
     when GOMAXPROCS is unset (Go 1.25+, runtime/cgroup_linux.go adjustCgroupGOMAXPROCS: ceil(limit), at least 2).
     service_environment sets GOMAXPROCS=8 explicitly, which turns that rule off: after the 8-core cluster fit, 8 Ps ran
@@ -474,7 +474,7 @@ def service_environment(kind, ratio):
     return env
 
 
-# Tomislav-RetCtx (user 2026-09-23, "I want real-work"): the store of the SN REAL-WORK e2e
+# RetCtx (user 2026-09-23, "I want real-work"): the store of the SN REAL-WORK e2e
 # campaign, copied from its pinned manifests (retctx-e2e-cpd2-6-inverse-20260915T041603Z,
 # builds/*/manifest.yaml): Jaeger 24 cores with its stock bulk writer (10 workers) and nested
 # tags, Elasticsearch 8 cores with a 4 GiB heap, no index-template override. BACKEND_TUNING above
@@ -488,7 +488,7 @@ REALWORK_STORE = {
     # present in the no-work tuning, absent from the real-work manifests
     'jaeger_env_absent': ['ES_TAGS_AS_FIELDS_ALL', 'ES_NUM_SHARDS', 'ES_NUM_REPLICAS'],
     'index_template': None,
-    'provenance': '/users/tomislav/deployments/dsb-sn/retctx-e2e-cpd2-6-inverse-20260915T041603Z/builds/*/manifest.yaml',
+    'provenance': '~/deployments/dsb-sn/retctx-e2e-cpd2-6-inverse-20260915T041603Z/builds/*/manifest.yaml',
 }
 STORE_TUNINGS = {'nowork': BACKEND_TUNING, 'realwork': REALWORK_STORE}
 
@@ -602,11 +602,11 @@ def configure_manifests(documents, kind, ratio, variant, collector_image, namesp
 
 
 def prepare(root, namespace, collector_image, resume=False, kinds=None, realwork=False, provenance=None, bounded=False):
-    """Tomislav-RetCtx: realwork = the REAL Social Network workflow (examples/dsb_sn/workflow/socialnetwork,
+    """RetCtx: realwork = the REAL Social Network workflow (examples/dsb_sn/workflow/socialnetwork,
     specs docker_<kind>_es, app 'snrw'; the runner seeds the social graph after every deploy) built with the
     same tooling as the no-work campaigns, so it can take the same collector / backend / GC stack. The root is
     self-contained (plan, application-source hashes, monitor copied from `provenance`, the no-work matrix).
-    Tomislav-RetCtx (user 2026-11-05): bounded = the real-work layout with the snbounded workflow (specs
+    RetCtx (user 2026-11-05): bounded = the real-work layout with the snbounded workflow (specs
     docker_<kind>_es_bd, app 'snbd', builds <kind>_bd_<stamp>); implies realwork."""
     realwork = realwork or bounded
     tag, spec_suffix, app = (('bd', '_bd', 'snbd') if bounded else ('rw', '', 'snrw') if realwork else ('nw', '_nw', 'sn'))
@@ -662,7 +662,7 @@ def prepare(root, namespace, collector_image, resume=False, kinds=None, realwork
         tracked = ['examples/dsb_sn/workflow/' + ('snbounded' if bounded else 'socialnetwork'), 'examples/dsb_sn/wiring/specs',
                    'runtime/plugins/otelcol', 'runtime/core/backend', 'plugins/opentelemetry']
         if bounded:
-            # Tomislav-RetCtx (2026-11-06): the Blueprint plugins and core the upstream-matching app relies on: Redis sorted-set
+            # RetCtx (2026-11-06): the Blueprint plugins and core the upstream-matching app relies on: Redis sorted-set
             # calls, MongoDB findAndModify/indexes, raw memcached values, and dependency-cycle support (forward references).
             tracked += ['runtime/plugins/redis', 'runtime/plugins/mongodb', 'runtime/plugins/memcached', 'runtime/plugins/golang',
                         'blueprint/pkg/wiring', 'plugins/golang/forward', 'plugins/goproc']

@@ -165,7 +165,7 @@ func loadProfile(c config) (profile, error) {
 		p.CheckpointBytes = size
 		p.payloadBuckets = []payloadBucket{{Min: size, Max: size}}
 	}
-	// Tomislav-RetCtx: these are opaque size proxies, not reconstructable AMQ
+	// RetCtx: these are opaque size proxies, not reconstructable AMQ
 	// trusses. Use bytes_value so collector/exporter costs include the real type.
 	rng := rand.New(rand.NewPCG(c.Seed, c.Seed^0x9e3779b97f4a7c15))
 	payload := make([]byte, size)
@@ -274,7 +274,7 @@ type batchPayloadCounts struct {
 	Buckets []uint64
 }
 
-// Tomislav-RetCtx: each worker reuses its protobuf objects/ID buffers after its
+// RetCtx: each worker reuses its protobuf objects/ID buffers after its
 // synchronous RPC completes. No tracing SDK, hidden tags, events or links.
 func newBatchBuilder(c config, p profile, prefix [8]byte) *batchBuilder {
 	b := &batchBuilder{c: c, p: p, prefix: prefix}

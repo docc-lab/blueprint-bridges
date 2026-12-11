@@ -1,6 +1,6 @@
 # Reverse checkpoint probability modes: simulator primer
 
-Tomislav-RetCtx: handoff for simulator work, September 14, 2026. The implemented
+RetCtx: handoff for simulator work, September 14, 2026. The implemented
 behavior below was checked against Blueprint commit `6997134e` on
 `retctx-reject-impl` and collector configuration commit `ca8f540bd7`. The
 increasing-upstream-pressure mode is a proposal, not an implemented SDK mode.

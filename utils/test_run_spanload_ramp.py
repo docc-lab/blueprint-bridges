@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: steady-window accounting excludes startup and drain."""
+"""RetCtx: steady-window accounting excludes startup and drain."""
 
 from types import SimpleNamespace
 from pathlib import Path
@@ -12,7 +12,7 @@ from run_spanload_ramp import METRICS, REPO, combine_phases, epoch, run_variant,
 
 class RampAccountingTest(unittest.TestCase):
     def test_complete_grid_continues_after_saturation(self):
-        # Tomislav-RetCtx: all variants must reach the same endpoint in complete-grid mode.
+        # RetCtx: all variants must reach the same endpoint in complete-grid mode.
         for complete, expected in ((False, 2), (True, 4)):
             with self.subTest(complete_grid=complete), tempfile.TemporaryDirectory() as temporary:
                 args = SimpleNamespace(out=Path(temporary), collector_config=REPO / 'utils/spanload/collector.yaml',

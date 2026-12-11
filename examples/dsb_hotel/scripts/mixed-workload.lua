@@ -1,4 +1,4 @@
--- Tomislav-RetCtx: wrk2 workload for the Blueprint HotelReservation frontend with DeathStarBench's
+-- RetCtx: wrk2 workload for the Blueprint HotelReservation frontend with DeathStarBench's
 -- request mix (hotelReservation/wrk2/scripts/hotel-reservation/mixed-workload_type_1.lua):
 --   search 60%, recommend 39%, user login 0.5%, reserve 0.5%
 -- on Blueprint's query-string handlers (every argument by its Go parameter name; numbers as JSON):

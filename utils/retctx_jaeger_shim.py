@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: Jaeger query API served from ClickHouse.
+"""RetCtx: Jaeger query API served from ClickHouse.
 
 The OpenTelemetry ClickHouse exporter writes spans to otel.otel_traces (one row per span,
 attributes as Map(String, String), bytes attributes base64-encoded by pcommon.Value.AsString).
@@ -57,7 +57,7 @@ def services():
 def find_traces(service, start_us, end_us, limit, order='recent'):
     """`limit` trace IDs with a span of `service` inside [start, end]. order=recent reproduces
     Jaeger (most recent first, i.e. a slice from the END of the window); order=random picks
-    uniformly across the window by hashing the trace ID (Tomislav-RetCtx: Jaeger's 100-trace
+    uniformly across the window by hashing the trace ID (RetCtx: Jaeger's 100-trace
     end-of-window slice was a preposterously small and biased sample)."""
     where = [f'ServiceName = {quoted(service)}',
              f'Timestamp >= fromUnixTimestamp64Micro({int(start_us)})',
@@ -185,7 +185,7 @@ class Metrics(BaseHTTPRequestHandler):
             saved = int(ch(f'SELECT count() AS c FROM {DB}.{TABLE}')[0]['c'])
         except Exception:
             up = 0
-        body = ('# Tomislav-RetCtx: Jaeger-collector-shaped metrics from ClickHouse\n'
+        body = ('# RetCtx: Jaeger-collector-shaped metrics from ClickHouse\n'
                 f'jaeger_collector_spans_saved_by_svc_total {saved}\n'
                 'jaeger_collector_queue_length 0\n'
                 'jaeger_collector_queue_capacity 0\n'

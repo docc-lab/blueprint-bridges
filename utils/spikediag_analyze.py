@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-11-09: "You need to figure out what is causing this. I want a detailed report.
+"""RetCtx (user 2026-11-09: "You need to figure out what is causing this. I want a detailed report.
 Unexplained spikes are utterly unacceptable"): analysis of an instrumented run of spikediag_chain.sh.
 
 Inputs (<root>/diag): node-0.pcap (load generator side: wrk2 <-> wrk2api, port 2000), node-7.pcap (wrk2api side:

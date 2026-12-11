@@ -1,4 +1,4 @@
-# Tomislav-RetCtx: Social Network return-policy evaluation
+# RetCtx: Social Network return-policy evaluation
 
 The September 15 evaluation runs the real ComposePost workload with vanilla
 tracing, PB, CGPB, and SB. Service implementations and the original
@@ -60,7 +60,7 @@ both participate, so absolute span depth is not RPC-hop count. See the
 ## Reproducible preparation and execution
 
 The experiment root is
-`/users/tomislav/deployments/dsb-sn/retctx-e2e-cpd2-6-inverse-20260915T041603Z`.
+`~/deployments/dsb-sn/retctx-e2e-cpd2-6-inverse-20260915T041603Z`.
 It contains the concrete plan, original deployment snapshots, source hashes,
 image digests, generated manifests, logs, and atomic progress files. Large
 `smoke/` and `run/` directories point into the dedicated `/storage` volume.
@@ -70,7 +70,7 @@ helpers. They consume the prepared experiment root:
 
 ```bash
 source ~/.profile
-source /users/tomislav/blueprint-docc-mod/.venv/bin/activate
+source ~/blueprint-bridges/.venv/bin/activate
 python utils/prepare_dsb_sn_e2e.py --out "$experiment_root"
 python utils/build_dsb_sn_e2e.py --out "$experiment_root"
 python utils/run_dsb_sn_e2e.py smoke --out "$experiment_root"
@@ -135,7 +135,7 @@ also push periodic SDK counters out of the diagnostic log tail. The analyzer
 marks missing SDK log windows and keeps the collector's independent high/low
 priority counters separate.
 
-Tomislav-RetCtx: the first live ramp exposed asynchronous indexing: a recent
+RetCtx: the first live ramp exposed asynchronous indexing: a recent
 one-span search result later contained all 23 spans when fetched by ID. The runner
 now waits at least 30 seconds after each ramp, checking collector/Jaeger queues
 and Elasticsearch writes for up to 120 seconds, then fetches the saved IDs again.
@@ -146,7 +146,7 @@ its original time-bounded search is repeated after drain in `delayed-search/`.
 The first attempt stopped during generator initialization at 4,800 requests/s
 and is retained separately as an interrupted run.
 
-Tomislav-RetCtx: the inherited 1,024-file-descriptor soft limit could not support
+RetCtx: the inherited 1,024-file-descriptor soft limit could not support
 the final worker/connection counts. The runner raises its own soft limit to at
 least 16,384 before starting wrk and records the effective limits. The partial
 first attempt is excluded from the primary results; the full ramp restarts with

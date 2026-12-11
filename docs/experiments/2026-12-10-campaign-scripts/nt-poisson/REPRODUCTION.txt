@@ -4,7 +4,7 @@ point warmup + measurement use wrk2 -D exp (see WRK_GENERATOR in state/controlle
 
 
 This is a cluster-specific diagnostic campaign, not a portable installer.
-Repository: /users/tomislav/blueprint-bridges, storage implementation 4893275f.
+Repository: ~/blueprint-bridges, storage implementation 4893275f.
 See protocol.json and state/current-provenance.json for the exact workload,
 source hashes, measurement windows and stop rule. Image digests are in manifest/.
 The source application is the same uncapped ComposePost implementation used in

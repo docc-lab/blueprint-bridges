@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: isolated, CPU-limited collector ramps with steady-window metrics."""
+"""RetCtx: isolated, CPU-limited collector ramps with steady-window metrics."""
 
 import argparse
 import csv
@@ -85,7 +85,7 @@ def epoch(value):
 
 
 def combine_phases(phases):
-    """Tomislav-RetCtx: sum sender counts; measure only their shared active interval."""
+    """RetCtx: sum sender counts; measure only their shared active interval."""
     combined = {"type": "combined_phase", "generator_processes": len(phases),
                 "started": max(phases, key=lambda p: epoch(p["started"]))["started"]}
     combined["generation_seconds"] = min(epoch(p["started"]) + p["generation_seconds"] for p in phases) - epoch(combined["started"])
@@ -144,7 +144,7 @@ def summarize_step(variant, rate, phase, samples, args):
 
 
 def has_plateau(rows):
-    """Tomislav-RetCtx: detect saturation independently of whether the ramp stops."""
+    """RetCtx: detect saturation independently of whether the ramp stops."""
     if len(rows) < 2 or not all(row["capacity_limited"] for row in rows[-2:]):
         return False
     previous, current = [row["exported_spans_per_second"] for row in rows[-2:]]
@@ -352,10 +352,10 @@ def main():
     parser.add_argument("--collector-image", default="spanload-collector:ramp-20260914")
     parser.add_argument("--collector-config", type=Path, default=REPO / "utils/spanload/collector.yaml")
     parser.add_argument("--collector-gomemlimit", help="explicit Go memory budget for the collector, e.g. 2400MiB")
-    # Tomislav-RetCtx: the intended /dev/null experiment retains protobuf
+    # RetCtx: the intended /dev/null experiment retains protobuf
     # serialization. Record the format explicitly so JSON runs cannot be confused with it.
     parser.add_argument("--export-format", choices=("proto", "json"), default="proto")
-    # Tomislav-RetCtx: repeat the same ramp with ten baseline attributes;
+    # RetCtx: repeat the same ramp with ten baseline attributes;
     # bridge metadata remains additional to the selected span profile.
     parser.add_argument("--profile", choices=("zero", "semconv10-example"), default="zero")
     parser.add_argument("--variants", default="none,pb,cgpb,sb")
@@ -391,7 +391,7 @@ def main():
                      "cpu_frequency": cpu_state(), "cpu_topology": command(["lscpu", "-e=CPU,CORE,SOCKET,NODE"]),
                      "created": datetime.now(timezone.utc).isoformat(), "source_revision": command(["git", "-C", str(REPO), "rev-parse", "HEAD"]),
                      "collector_config_sha256": sha256(args.collector_config),
-                     "note": "Tomislav-RetCtx: one ramp per variant; warmup/drain excluded from steady-window rates. " +
+                     "note": "RetCtx: one ramp per variant; warmup/drain excluded from steady-window rates. " +
                      ("Complete the entire shared rate grid even after saturation." if args.complete_grid else
                       "Stop after two CPU-saturated overload points with <12% throughput change.")})
     write_json(args.out / "manifest.json", settings)

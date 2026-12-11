@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: response time against ACHIEVED throughput, one row of two cells (mean | p99) at one column
+"""RetCtx: response time against ACHIEVED throughput, one row of two cells (mean | p99) at one column
 width (3.33 in), LINEAR y (user 2026-09-24: never log). None, Vanilla, PB, CGPB, SB, each load level pooled over its runs (passes, repetitions).
 Every point is drawn at full weight, including the post-saturation ones (delivered stays flat or falls while latency
 climbs), so each curve goes straight up at saturation (user 2026-09-24). The y range is capped so the pre-knee region is
@@ -17,7 +17,7 @@ from pool_latency import spectrum, cdf
 
 
 def windows_of(point_dir):
-    """Tomislav-RetCtx: the window plus any knee windows (rate-XXXXX/window-N/) of one run of a load level. The runs
+    """RetCtx: the window plus any knee windows (rate-XXXXX/window-N/) of one run of a load level. The runs
     themselves (ramp passes and repetitions) come from plot_ramp_n1.points()' '_runs'."""
     cands = [point_dir] + sorted(glob.glob(f'{point_dir}/window-*'))
     return [d for d in cands if os.path.exists(f'{d}/wrk.stdout') and os.path.exists(f'{d}/result.json')]
@@ -34,17 +34,17 @@ def pooled_point(p, rng):
     mean = sum(r['mean_ms'] * r['completed_requests'] for r in res) / n_total
     p99 = pooled_q(wins, 0.99); lo = hi = None
     if len(wins) > 1:
-        p99, lo, hi = pool_p99(wins)  # Tomislav-RetCtx: vectorized bootstrap (plot_ramp_n1.pool_p99)
+        p99, lo, hi = pool_p99(wins)  # RetCtx: vectorized bootstrap (plot_ramp_n1.pool_p99)
     mlo, mhi = mean_band(res) if len(res) > 1 else (None, None)
     return sum(r['completed_rps'] for r in res) / len(res), mean, p99, lo, hi, len(wins), mlo, mhi
 
-# Tomislav-RetCtx (user 2026-09-24): flattened to 2/3 of 1.75 in; legend moved to one row above the panels
+# RetCtx (user 2026-09-24): flattened to 2/3 of 1.75 in; legend moved to one row above the panels
 W, H, FS = 3.33, 1.17, 8
 BOTTOM_IN, TOP_IN = 0.34, 0.17  # margins in inches (tick labels + x label below; one legend row above)
 
 def main():
     ap = argparse.ArgumentParser()
-    # Tomislav-RetCtx (2026-09-24): ROOTs, every repetition and pass pooled (plot_ramp_n1.case_dirs / points)
+    # RetCtx (2026-09-24): ROOTs, every repetition and pass pooled (plot_ramp_n1.case_dirs / points)
     ap.add_argument('--nt', nargs='+', required=True); ap.add_argument('--v', nargs='+', required=True); ap.add_argument('--bridges', nargs='+', required=True)
     ap.add_argument('--out', required=True); ap.add_argument('--ymax-mean', type=float, default=60); ap.add_argument('--ymax-p99', type=float, default=200)
     ap.add_argument('--xmin', type=float, default=0, help='x-axis start (k req/s)'); ap.add_argument('--xstep', type=float, default=None, help='x tick step (k req/s)')
@@ -62,16 +62,16 @@ def main():
     for ax, key, ymax, lab in ((axs[0], 'mean_ms', a.ymax_mean, 'mean (ms)'), (axs[1], 'p99_ms', a.ymax_p99, 'p99 (ms)')):
         for k in ORDER:
             pts = data[k]
-            # Tomislav-RetCtx: pooled over each load level's windows (one window = the plain wrk2 values)
+            # RetCtx: pooled over each load level's windows (one window = the plain wrk2 values)
             pooled = [pooled_point(p, random.Random(7)) for p in pts]
             xs = [q[0] / 1000 for q in pooled]
             ys = [q[1] if key == 'mean_ms' else q[2] for q in pooled]
             peak = max(range(len(xs)), key=lambda i: xs[i]); xmax = max(xmax, max(xs))
             ls = ':' if k == 'nt' else '-'
-            # Tomislav-RetCtx (user 2026-09-24): post-saturation points at full weight -- the curve goes straight up at
+            # RetCtx (user 2026-09-24): post-saturation points at full weight -- the curve goes straight up at
             # saturation (and leaves the top of the panel) instead of fading out
             ax.plot(xs, ys, color=COLORS[k], lw=1.1, ls=ls, marker='o', ms=1.6, mew=0, zorder=3)
-            # Tomislav-RetCtx (user 2026-09-24): error bars (not shaded bands) on mean AND p99, every point (bootstrap 5-95 %);
+            # RetCtx (user 2026-09-24): error bars (not shaded bands) on mean AND p99, every point (bootstrap 5-95 %);
             # every point gets its bar, post-saturation points included
             lo_i, hi_i = (6, 7) if key == 'mean_ms' else (3, 4)
             for seg, alpha in ((range(0, len(xs)), 1.0),):

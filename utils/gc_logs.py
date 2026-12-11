@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-11-08: "I would like to be able to output logs of gc activity"): the Go garbage
+"""RetCtx (user 2026-11-08: "I would like to be able to output logs of gc activity"): the Go garbage
 collections of every application service of a run, from what the runner already saved.
 
 The services run with GODEBUG=gctrace=1 (derive --app-gctrace), so the Go runtime writes one line per collection to

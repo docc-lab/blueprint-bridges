@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/UserService/UserHandler.h unless another file is named. As upstream, the user service and the
 // social-graph service call each other (InsertUser one way, GetUserId the other). The Blueprint port had moved GetUserId
 // into a separate userid service on the belief that Blueprint cannot wire that cycle; it can when the services talk over
@@ -35,7 +35,7 @@ type UserService interface {
 	GetUserId(ctx context.Context, reqID int64, username string) (int64, error)
 }
 
-// Tomislav-RetCtx: lines 94-100 (fields of UserHandler); the counter state is upstream's static current_timestamp and
+// RetCtx: lines 94-100 (fields of UserHandler); the counter state is upstream's static current_timestamp and
 // counter (lines 37-38), guarded by _thread_lock.
 type UserServiceImpl struct {
 	machine_id         string
@@ -48,7 +48,7 @@ type UserServiceImpl struct {
 	socialGraphService SocialGraphService
 }
 
-// Tomislav-RetCtx: the "<username>:login" value upstream caches (login_json, lines 676-678, dumped at line 733). nlohmann
+// RetCtx: the "<username>:login" value upstream caches (login_json, lines 676-678, dumped at line 733). nlohmann
 // json dumps object keys in sorted order without spaces; these fields are declared in that order.
 type LoginObj struct {
 	Password string `json:"password"`
@@ -56,7 +56,7 @@ type LoginObj struct {
 	UserID   int64  `json:"user_id"`
 }
 
-// Tomislav-RetCtx: UserHandler::UserHandler (lines 103-115); the index is created in UserService.cpp (line 78, unique
+// RetCtx: UserHandler::UserHandler (lines 103-115); the index is created in UserService.cpp (line 78, unique
 // user.user_id), retried until it exists.
 func NewUserServiceImpl(ctx context.Context, userCache backend.Cache, userDB backend.NoSQLDatabase, socialGraphService SocialGraphService, secret string) (UserService, error) {
 	if err := ensureIndex(userDB, "user", "user", "user_id", true); err != nil {
@@ -65,7 +65,7 @@ func NewUserServiceImpl(ctx context.Context, userCache backend.Cache, userDB bac
 	return &UserServiceImpl{counter: 0, current_timestamp: -1, machine_id: GetMachineID(), userCache: userCache, userDB: userDB, socialGraphService: socialGraphService, secret: secret}, nil
 }
 
-// Tomislav-RetCtx: GetCounter, lines 40-52 (a clock step backwards is fatal, as upstream).
+// RetCtx: GetCounter, lines 40-52 (a clock step backwards is fatal, as upstream).
 func (u *UserServiceImpl) getCounter(timestamp int64) int64 {
 	if u.current_timestamp > timestamp {
 		log.Fatalf("Timestamps are not incremental.")
@@ -80,7 +80,7 @@ func (u *UserServiceImpl) getCounter(timestamp int64) int64 {
 	return 0
 }
 
-// Tomislav-RetCtx: GenRandomString, lines 54-68: 0-9A-Za-z, from a generator freshly seeded from the system's random
+// RetCtx: GenRandomString, lines 54-68: 0-9A-Za-z, from a generator freshly seeded from the system's random
 // device on every call (std::random_device + std::mt19937).
 func genRandomString(length int) string {
 	const alphanum = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -94,15 +94,15 @@ func genRandomString(length int) string {
 	return string(s)
 }
 
-// Tomislav-RetCtx: picosha2::hash256_hex_string (lines 180, 328, 700): lowercase hex SHA-256.
+// RetCtx: picosha2::hash256_hex_string (lines 180, 328, 700): lowercase hex SHA-256.
 func hashPassword(passwordAndSalt string) string {
 	sum := sha256.Sum256([]byte(passwordAndSalt))
 	return hex.EncodeToString(sum[:])
 }
 
-// Tomislav-RetCtx: UserHandler::Login, lines 559-748.
+// RetCtx: UserHandler::Login, lines 559-748.
 func (u *UserServiceImpl) Login(ctx context.Context, reqID int64, username string, password string) (string, error) {
-	// Tomislav-RetCtx: lines 575-608: memcached get "<username>:login" ({password, salt, user_id}).
+	// RetCtx: lines 575-608: memcached get "<username>:login" ({password, salt, user_id}).
 	var login LoginObj
 	cached, err := u.userCache.Get(ctx, username+":login", &login)
 	if err != nil {
@@ -112,7 +112,7 @@ func (u *UserServiceImpl) Login(ctx context.Context, reqID int64, username strin
 	if cached {
 		passwordStored, saltStored, userIDStored = login.Password, login.Salt, login.UserID // lines 603-607
 	} else {
-		// Tomislav-RetCtx: lines 611-695: MongoDB user.user find {username}; read password, salt, user_id.
+		// RetCtx: lines 611-695: MongoDB user.user find {username}; read password, salt, user_id.
 		collection, err := u.userDB.GetCollection(ctx, "user", "user")
 		if err != nil {
 			return "", err
@@ -133,7 +133,7 @@ func (u *UserServiceImpl) Login(ctx context.Context, reqID int64, username strin
 		login = LoginObj{Password: passwordStored, Salt: saltStored, UserID: userIDStored} // lines 676-678
 	}
 
-	// Tomislav-RetCtx: lines 697-723: check the password and sign the token.
+	// RetCtx: lines 697-723: check the password and sign the token.
 	var token string
 	if userIDStored != -1 && saltStored != "" && passwordStored != "" {
 		if hashPassword(password+saltStored) == passwordStored { // lines 699-700
@@ -154,28 +154,28 @@ func (u *UserServiceImpl) Login(ctx context.Context, reqID int64, username strin
 		return "", errors.New("Username: " + username + " incomplete login information.")
 	}
 
-	// Tomislav-RetCtx: lines 725-746: only a value read from MongoDB is written to memcached.
+	// RetCtx: lines 725-746: only a value read from MongoDB is written to memcached.
 	if !cached {
 		u.userCache.Put(ctx, username+":login", login) // lines 733-737 (a failure is only logged, lines 739-743)
 	}
 	return token, nil
 }
 
-// Tomislav-RetCtx: UserHandler::ComposeCreatorWithUserId, lines 538-557.
+// RetCtx: UserHandler::ComposeCreatorWithUserId, lines 538-557.
 func (u *UserServiceImpl) ComposeCreatorWithUserId(ctx context.Context, reqID int64, userID int64, username string) (Creator, error) {
 	return Creator{UserID: userID, Username: username}, nil // lines 547-551
 }
 
-// Tomislav-RetCtx: UserHandler::ComposeCreatorWithUsername, lines 380-536.
+// RetCtx: UserHandler::ComposeCreatorWithUsername, lines 380-536.
 func (u *UserServiceImpl) ComposeCreatorWithUsername(ctx context.Context, reqID int64, username string) (Creator, error) {
-	// Tomislav-RetCtx: lines 395-425: memcached get "<username>:user_id".
+	// RetCtx: lines 395-425: memcached get "<username>:user_id".
 	userID := int64(-1)
 	cached, err := u.userCache.Get(ctx, username+":user_id", &userID)
 	if err != nil {
 		cached = false // lines 406-413: logged, then MongoDB
 	}
 	if !cached {
-		// Tomislav-RetCtx: lines 427-502: MongoDB user.user find {username}; read user_id.
+		// RetCtx: lines 427-502: MongoDB user.user find {username}; read user_id.
 		collection, err := u.userDB.GetCollection(ctx, "user", "user")
 		if err != nil {
 			return Creator{}, err
@@ -201,12 +201,12 @@ func (u *UserServiceImpl) ComposeCreatorWithUsername(ctx context.Context, reqID 
 	return creator, nil // line 509
 }
 
-// Tomislav-RetCtx: UserHandler::RegisterUserWithId, lines 117-230.
+// RetCtx: UserHandler::RegisterUserWithId, lines 117-230.
 func (u *UserServiceImpl) RegisterUserWithId(ctx context.Context, reqID int64, firstName string, lastName string, username string, password string, userID int64) error {
 	return u.registerUser(ctx, reqID, firstName, lastName, username, password, userID)
 }
 
-// Tomislav-RetCtx: UserHandler::RegisterUser, lines 232-378: the user id is composed like a post id (lines 246-277),
+// RetCtx: UserHandler::RegisterUser, lines 232-378: the user id is composed like a post id (lines 246-277),
 // then the user is stored exactly as RegisterUserWithId stores it (lines 280-376 repeat lines 132-228).
 func (u *UserServiceImpl) RegisterUser(ctx context.Context, reqID int64, firstName string, lastName string, username string, password string) error {
 	u.lock.Lock() // lines 247-253
@@ -221,7 +221,7 @@ func (u *UserServiceImpl) RegisterUser(ctx context.Context, reqID int64, firstNa
 	return u.registerUser(ctx, reqID, firstName, lastName, username, password, int64(userID&0x7FFFFFFFFFFFFFFF))
 }
 
-// Tomislav-RetCtx: the body shared by RegisterUserWithId (lines 132-228) and RegisterUser (lines 280-376).
+// RetCtx: the body shared by RegisterUserWithId (lines 132-228) and RegisterUser (lines 280-376).
 func (u *UserServiceImpl) registerUser(ctx context.Context, reqID int64, firstName string, lastName string, username string, password string, userID int64) error {
 	collection, err := u.userDB.GetCollection(ctx, "user", "user") // lines 133-143
 	if err != nil {
@@ -254,16 +254,16 @@ func (u *UserServiceImpl) registerUser(ctx context.Context, reqID int64, firstNa
 	return u.socialGraphService.InsertUser(ctx, reqID, userID) // lines 210-227
 }
 
-// Tomislav-RetCtx: UserHandler::GetUserId, lines 749-897.
+// RetCtx: UserHandler::GetUserId, lines 749-897.
 func (u *UserServiceImpl) GetUserId(ctx context.Context, reqID int64, username string) (int64, error) {
-	// Tomislav-RetCtx: lines 764-795: memcached get "<username>:user_id" (the value is the decimal id).
+	// RetCtx: lines 764-795: memcached get "<username>:user_id" (the value is the decimal id).
 	userID := int64(-1)
 	cached, err := u.userCache.Get(ctx, username+":user_id", &userID)
 	if err != nil {
 		cached = false // lines 776-783: logged, then MongoDB
 	}
 	if !cached {
-		// Tomislav-RetCtx: lines 796-869: MongoDB user.user find {username}; read user_id.
+		// RetCtx: lines 796-869: MongoDB user.user find {username}; read user_id.
 		collection, err := u.userDB.GetCollection(ctx, "user", "user")
 		if err != nil {
 			return -1, err

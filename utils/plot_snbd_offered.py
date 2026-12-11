@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-11-06: "plot the averaged results please (as offered throughput on the x-axis and response
+"""RetCtx (user 2026-11-06: "plot the averaged results please (as offered throughput on the x-axis and response
 time on the Y) - make separate graphs for mean and p99"): response time against OFFERED throughput for the
 upstream-matching Social Network campaign (snbounded, Redis snapshots off), one figure for the mean and one for the p99.
 None, Vanilla, PB, CGPB, SB; each load level is the average over that kind's runs of the run's wrk2 mean (or p99), with
@@ -23,7 +23,7 @@ BOTTOM_IN, TOP_IN, LEFT_IN = 0.34, 0.20, 0.42  # margins in inches (tick labels 
 
 
 def runs_of(root):
-    """Every ramp point of one run: {offered req/s: result.json}.  Tomislav-RetCtx: root is a run root
+    """Every ramp point of one run: {offered req/s: result.json}.  RetCtx: root is a run root
     with one case, or one case directory (<root>/run/01-<kind>) of a root holding several kinds."""
     files = glob.glob(f'{root}/rate-*/result.json') or glob.glob(f'{root}/run/*/rate-*/result.json')
     return {r['offered_rps']: r for r in (json.load(open(f)) for f in files)}
@@ -41,7 +41,7 @@ def averaged(runs, key, n_boot=2000, seed=7):
 
 
 def figure(data, key, ymax, ylabel, height, out):
-    kinds = [k for k in ORDER if k in data]  # Tomislav-RetCtx: the kinds given (user 2026-11-06: a subset while sb runs)
+    kinds = [k for k in ORDER if k in data]  # RetCtx: the kinds given (user 2026-11-06: a subset while sb runs)
     fig, ax = plt.subplots(figsize=(W, height))
     fig.subplots_adjust(left=LEFT_IN / W, right=.985, top=1 - TOP_IN / height, bottom=BOTTOM_IN / height)
     xmax = 0
@@ -50,7 +50,7 @@ def figure(data, key, ymax, ylabel, height, out):
         xs = [p[0] / 1000 for p in pts]; ys = [p[1] for p in pts]; xmax = max(xmax, max(xs))
         ls = ':' if k == 'nt' else '-'
         ax.plot(xs, ys, color=COLORS[k], lw=1.1, ls=ls, marker='o', ms=1.6, mew=0, zorder=3)
-        if len(data[k]) > 1:  # Tomislav-RetCtx: one run has no spread to show
+        if len(data[k]) > 1:  # RetCtx: one run has no spread to show
             ax.errorbar(xs, ys, yerr=[[max(0, p[1] - p[2]) for p in pts], [max(0, p[3] - p[1]) for p in pts]],
                         fmt='none', ecolor=COLORS[k], elinewidth=.6, capsize=1.3, capthick=.6, zorder=2)
     ax.set_ylim(0, ymax); ax.set_xlim(0, xmax * 1.03)
@@ -74,7 +74,7 @@ def main():
         ap.add_argument(f'--{k}', nargs='+', default=None, help=f'{LABELS[k]} run roots (kinds left out are not drawn)')
     ap.add_argument('--out', required=True, help='output directory')
     ap.add_argument('--ymax-mean', type=float, default=60); ap.add_argument('--ymax-p99', type=float, default=200)
-    ap.add_argument('--ymax-p50', type=float, default=60)  # Tomislav-RetCtx (user 2026-11-06: "also produce a p50 plot")
+    ap.add_argument('--ymax-p50', type=float, default=60)  # RetCtx (user 2026-11-06: "also produce a p50 plot")
     ap.add_argument('--height', type=float, default=1.7, help='figure height (in)')
     ap.add_argument('--name', default='snbd-offered', help='file name prefix, e.g. snbd-mixed-offered')
     a = ap.parse_args()

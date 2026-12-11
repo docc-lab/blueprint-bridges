@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # DSB-SN ramp runner with arbitrary start/end/step/duration/break.
 # Each iteration: teardown -> reapply -> NodePort patch -> seed -> warmup -> ramp.
 #
@@ -71,7 +74,7 @@ fi
 [[ -z "$WARMUP_RPS" ]] && WARMUP_RPS=100
 
 THIS_DIR=$(pwd)
-LUA=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua
+LUA=$BP_REPO/examples/dsb_sn/scripts/compose-post.lua
 PYTHON3=${PYTHON3:-python3}
 
 echo "Plan: $((LOOPS+1)) iteration(s) of target=$TARGET"
@@ -89,7 +92,7 @@ for iternum in $(seq 0 $LOOPS); do
     echo
 
     sleep 120
-    cd /users/tomislav/blueprint-docc-mod/examples/dsb_sn
+    cd $BP_REPO/examples/dsb_sn
     kubectl delete -f build_$TARGET/k8s/ --ignore-not-found=true
     sleep 60
     kubectl apply -f build_$TARGET/k8s/
@@ -103,8 +106,8 @@ for iternum in $(seq 0 $LOOPS); do
     echo "--------------------------------------------------"
     echo
 
-    cd /users/tomislav/DeathStarBench/socialNetwork
-    $PYTHON3 /users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port $NODEPORT
+    cd $SIBLINGS/DeathStarBench/socialNetwork
+    $PYTHON3 $BP_REPO/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port $NODEPORT
     sleep 60
 
     # Warmup at the floor of the ramp.

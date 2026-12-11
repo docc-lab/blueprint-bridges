@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (2026-11-09, spike investigation): the anatomy of every stall episode of an instrumented run, on one
+"""RetCtx (2026-11-09, spike investigation): the anatomy of every stall episode of an instrumented run, on one
 millisecond timeline: HTTP requests at the load generator (node-0 capture), MongoDB operations of post-db and
 urlshorten-db (their veth captures), and the 10 ms CFS samples of those two pods (spikediag_fastcg.py): CPU used,
 periods throttled, throttled time.

@@ -1611,7 +1611,7 @@ each in mirrored order. CPU per request: none 3.612 ms, vanilla 4.280 (+18.5%), 
   CPU per request (runtime: scheduler, futex, GC on 56 logical processors for 6 cores).
 
 **Changes** (only our own code; the OpenTelemetry SDK stays; branch `perf-own-code`, worktree
-`/users/tomislav/blueprint-perf`):
+`~/blueprint-perf`):
 
 * `c85c2ded`: `RT_SAMPLE` read once per process; reverse-context fingerprints derived only where
   read (`trussData.fingerprint`).

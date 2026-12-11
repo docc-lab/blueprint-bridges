@@ -24,8 +24,8 @@ package otelcol
 //
 //   taskset -c 3 go test ./runtime/plugins/otelcol/ \
 //       -run '^$' -bench 'Processor|Instr' -benchmem -count 20 \
-//       | tee /users/tomislav/runs/microbench.txt
-//   benchstat /users/tomislav/runs/microbench.txt
+//       | tee ~/runs/microbench.txt
+//   benchstat ~/runs/microbench.txt
 //
 // With the clock pinned at 2.4 GHz, cycles/op = ns/op * 2.4 exactly, so these
 // numbers convert directly into the same cycle units as the macro cycles/req.

@@ -2,6 +2,8 @@
 """Reproducible, instrumented Social Network investigation on the December cluster."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import getpass
+import grp
 import gzip
 import hashlib
 import json
@@ -14,7 +16,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = Path('/users/tomislav/blueprint-bridges')
+REPO = Path(os.environ.get('BLUEPRINT_REPO', Path.home() / 'blueprint-bridges'))
 sys.path.insert(0, str(REPO / 'utils'))
 import yaml
 import deployment_checks
@@ -31,7 +33,7 @@ MANIFEST = Path(os.environ.get('SPIKEDIAG_MANIFEST', ROOT / 'manifest'))
 REMOTE = '/run/blueprint-ssd-ramp'
 # Poisson campaign: point warmup and measurement use exponential per-connection gaps
 # (wrk2 -D exp). Seed/settle/prefill keep the fixed schedule so fixtures match the
-# fixed-interval campaign in /storage/tomislav/socialnet-ssd-ramp-20261210.
+# fixed-interval campaign in /storage/$USER/socialnet-ssd-ramp-20261210.
 WRK_GENERATOR = {'dist': 'exp'}
 
 
@@ -195,7 +197,7 @@ def deploy(label, redis_save, redis_cpu=None):
 
 def start_samplers(label):
     def start(node):
-        ssh(node, f'sudo install -d -o tomislav -g holes-PG0 {REMOTE}')
+        ssh(node, f'sudo install -d -o {getpass.getuser()} -g {grp.getgrgid(os.getgid()).gr_name} {REMOTE}')
         for name in ('spikediag_sampler.sh', 'spikediag_fastcg.py'):
             run(['scp', '-q', ROOT / 'state' / name, f'node-{node}:{REMOTE}/{name}'])
         # Each run writes separate logs. Only our PID files are used when stopping.

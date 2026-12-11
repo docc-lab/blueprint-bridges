@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: what fraction of REQUESTS end up with a damaged trace?
+"""RetCtx: what fraction of REQUESTS end up with a damaged trace?
 
 Span drop rates understate nothing and overstate nothing, but they answer the wrong
 question: a user reads traces, not spans. This measures, per offered rate:

@@ -105,7 +105,7 @@ async def register(addr, nodes, limit=200):
 
 
 async def follow(addr, edges, limit=200):
-  # Tomislav-RetCtx (2026-10-30): follows that fail (HTTP 500 right after a deploy, before the social-graph path is
+  # RetCtx (2026-10-30): follows that fail (HTTP 500 right after a deploy, before the social-graph path is
   # warm: 9,830 of 37,624 on the SB variant, 882 on nt) are retried in up to three further passes at a quarter of
   # the parallelism; the summary counts each follow once by its final outcome.
   pairs = []

@@ -30,7 +30,7 @@ func main() {
 		specs.DockerVES,
 		specs.DockerRCES,
 		specs.DockerNTES,
-		// Tomislav-RetCtx: zero-work variants (workflow/hotelnw)
+		// RetCtx: zero-work variants (workflow/hotelnw)
 		specs.DockerVESNW,
 		specs.DockerPBESNW,
 		specs.DockerCGPBESNW,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (2026-11-09, spike investigation): attribute every stall episode of an instrumented run to a
+"""RetCtx (2026-11-09, spike investigation): attribute every stall episode of an instrumented run to a
 mechanism, from the evidence the run recorded.
 
 Episode = requests slower than --slow-ms at the load generator (node-0 capture), gaps < 1 s. Window = 0.6 s before the
@@ -41,11 +41,11 @@ def main():
     else:
         c0 = s.analyse_pcap(next(diag.glob('*-node-0.pcap')))
         pairs = sorted((t0, t1) for v in c0['http'].values() for t0, t1 in v)
-        # Tomislav-RetCtx (2026-11-11): a fresh-points run has one capture per database pod (one pod per point)
+        # RetCtx (2026-11-11): a fresh-points run has one capture per database pod (one pod per point)
         mongo = {db: sorted(op for p in sorted(diag.glob(f'*-{db}*.pcap')) for op in s.analyse_mongo(p)['ops'])
                  for db in ('post-db', 'urlshorten-db')}
         pickle.dump((pairs, mongo), open(cache, 'wb'))
-    # Tomislav-RetCtx (2026-11-11): every pod the run had: pods-all.json (taken at the end) plus the pod snapshots a
+    # RetCtx (2026-11-11): every pod the run had: pods-all.json (taken at the end) plus the pod snapshots a
     # fresh-points run takes whenever its pods change (pods-*.json.gz), so the pods of earlier points keep their names
     pods = json.loads((diag / 'pods-all.json').read_text())['items']
     for f in sorted(diag.glob('pods-2*.json.gz')):
@@ -78,7 +78,7 @@ def main():
         missed3 = 0
         for node, ds in samp.items():
             for d in ds:
-                # Tomislav-RetCtx: bnx2 refreshes its hardware counters about once a second (stats_ticks), so node-3's
+                # RetCtx: bnx2 refreshes its hardware counters about once a second (stats_ticks), so node-3's
                 # rx_missed shows a drop up to ~1 s late: its window reaches 1.2 s past the last release.
                 if d['t1'] < w0 or d['t0'] > w1 + (1.2 if node == 'node-3' else 0):
                     continue
@@ -93,7 +93,7 @@ def main():
         rto = {nm: c['rto'] + c['syn_retrans'] for nm, c in ev.items() if c['rto'] or c['syn_retrans']}
         thr = {}
         for db, many in cg.items():
-            # Tomislav-RetCtx: summed over the database's pods (one per point in a fresh-points run; at() of a pod that
+            # RetCtx: summed over the database's pods (one per point in a fresh-points run; at() of a pod that
             # does not exist in the window gives no change)
             d = sum(an.at(series, t_on + 0.4)[4] - an.at(series, t_on - 0.1)[4] for series in many)
             if d > 0:

@@ -203,7 +203,7 @@ from the subsequent default.
 ## Artifacts
 
 Raw results, generated manifests, runtime verification and analysis scripts:
-`/storage/tomislav/numadefault-20261210T1550Z`.
+`/storage/$USER/numadefault-20261210T1550Z`.
 
 The [trial CSV](assets/2026-12-10-redis-numa-default/trials.csv),
 [trial JSON](assets/2026-12-10-redis-numa-default/trials.json),

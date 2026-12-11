@@ -1,4 +1,4 @@
--- Tomislav-RetCtx: wrk2 workload for the Blueprint Social Network Wrk2API with DeathStarBench's
+-- RetCtx: wrk2 workload for the Blueprint Social Network Wrk2API with DeathStarBench's
 -- request mix (socialNetwork/wrk2/scripts/social-network/mixed-workload.lua):
 --   read home timeline 60%, read user timeline 30%, compose post 10%
 -- Each request is built exactly as the single-type scripts build it (compose-post.lua,

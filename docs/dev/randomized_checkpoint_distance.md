@@ -1,6 +1,6 @@
 # Randomized checkpoint distance
 
-Tomislav-RetCtx: PB, CGPB, and SB select a new checkpoint distance at each root and scheduled
+RetCtx: PB, CGPB, and SB select a new checkpoint distance at each root and scheduled
 checkpoint. Configure an inclusive range in the collector's existing SDK config
 discovery receiver:
 
@@ -46,7 +46,7 @@ fanout. When sibling paths next reach checkpoints, those checkpoints draw
 independently. Draws use Go's concurrency-safe random generator.
 
 The SDK records the scheduled role at start and exports the checkpoint at
-`OnEnd`. Tomislav-RetCtx: original checkpoints cannot reject. With reverse
+`OnEnd`. RetCtx: original checkpoints cannot reject. With reverse
 rejection enabled, unscheduled leaves may return their truss with a fresh,
 independently drawn reverse TTL from this same CPD range. An original checkpoint
 absorbs all returns; an ordinary receiver emits only expired trusses and forwards
@@ -54,7 +54,7 @@ the rest. Neither countdown alters the original span ID, depth, or truss bytes.
 The forward TTL is excluded from returned trusses; reverse TTL is separate
 segment metadata. See [reverse routing](reverse_truss.md).
 
-Tomislav-RetCtx: [probabilistic reverse policies](reverse_checkpoint_probability.md)
+RetCtx: [probabilistic reverse policies](reverse_checkpoint_probability.md)
 can replace that reverse TTL with independent per-truss acceptance trials.
 Forward distance selection and each Bloom window's sizing remain the same.
 
@@ -125,7 +125,7 @@ application images to include the updated SDK. Configuration is fetched at SDK
 startup; changing it requires restarting the affected processes.
 
 The initial Kubernetes comparison in
-`/users/tomislav/deployments/dsb-sn/cgpb-es-random-cpd-20260910/RESULTS.md`
+`~/deployments/dsb-sn/cgpb-es-random-cpd-20260910/RESULTS.md`
 used maximum-sized filters. Its byte results describe that superseded policy.
 
 The corrected Kubernetes rerun rebuilt all fourteen Social Network SDK images
@@ -134,7 +134,7 @@ widths of 3, 5, 8, 10, and 12 bytes for selected distances 2 through 6. Random
 2–6 used 243.62 exported bridge bytes per request, including window descriptors.
 That run finished with 35 Ready pods and no SDK drops; rejection was disabled.
 These measurements predate the reverse TTL implementation and do not measure it. See
-[the corrected results](/users/tomislav/deployments/dsb-sn/cgpb-es-window-cpd-20260910/RESULTS.md)
+the corrected results (`~/deployments/dsb-sn/cgpb-es-window-cpd-20260910/RESULTS.md`, on the experiment head node)
 for the measurements, build records, and limitations.
 
 ## Validation

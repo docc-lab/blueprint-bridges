@@ -250,7 +250,7 @@ request coverage.
 ## Artifacts and reproduction
 
 Raw data and experiment scripts on this machine:
-`/storage/tomislav/spikediag-20261210T1348Z`.
+`/storage/$USER/spikediag-20261210T1348Z`.
 
 * `state/controller.py`: fresh deployment, prefill, instrumented measurement and cleanup.
 * `state/{analyze,http_fifo,http_path,redis_analyze,compare}.py`: saved-data analyses.

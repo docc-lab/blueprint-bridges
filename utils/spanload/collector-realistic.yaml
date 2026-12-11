@@ -1,4 +1,4 @@
-# Tomislav-RetCtx: collector ramp with memory protection and larger batches.
+# RetCtx: collector ramp with memory protection and larger batches.
 # Launch with one CPU, 4 GiB/no swap, GOMAXPROCS=1, and GOMEMLIMIT=2400MiB.
 receivers:
   otlp:

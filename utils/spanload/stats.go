@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Tomislav-RetCtx: acknowledged means the OTLP response accepted the input;
+// RetCtx: acknowledged means the OTLP response accepted the input;
 // only collector exporter metrics can establish downstream export throughput.
 type counters struct {
 	offered      atomic.Uint64
@@ -53,7 +53,7 @@ type counts struct {
 	Payload      *payloadStats     `json:"attempted_checkpoint_payload,omitempty"`
 }
 
-// Tomislav-RetCtx: merge once per batch, with bounded, precomputed buckets.
+// RetCtx: merge once per batch, with bounded, precomputed buckets.
 // Size accounting tracks attempted checkpoint values, including failed RPCs;
 // a partial-success response does not identify which individual sizes survived.
 func (s *counters) recordPayloads(batch batchPayloadCounts) {

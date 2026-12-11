@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: response time against ACHIEVED throughput (load-latency curves).
+"""RetCtx: response time against ACHIEVED throughput (load-latency curves).
 
 Each curve ends at that variant's capacity, so the saturation point is read off the
 x-axis directly, and variants are compared at equal delivered work rather than at
@@ -25,7 +25,7 @@ from pathlib import Path
 COLORS = {'nt': '#7A7A7A', 'v': '#333333', 'pb': '#2878B5', 'cgpb': '#D36B23', 'sb': '#33945B'}
 LABELS = {'nt': 'None', 'v': 'Vanilla', 'pb': 'PB', 'cgpb': 'CGPB', 'sb': 'SB'}
 ORDER = ['nt', 'v', 'pb', 'cgpb', 'sb']
-# Tomislav-RetCtx: colours for labelled extras, e.g. the same bridge measured with
+# RetCtx: colours for labelled extras, e.g. the same bridge measured with
 # the response path on and off -- two series of the same KIND, which the plain
 # --extra form cannot express because it keys on kind alone.
 EXTRA_COLORS = ['#7B3F9E', '#1F7A8C', '#B5651D', '#A63D57', '#4C6EB1', '#5B8C3A']
@@ -44,7 +44,7 @@ def curves(root, extra=(), repetitions=None, exclude=()):
     same-kind rows alone. That is what lets one figure hold the same bridge with the
     response path on and off, which are two roots of the same kind."""
     rows = json.loads((root / 'analysis' / 'points.json').read_text())
-    # Tomislav-RetCtx: drop a kind the primary root happens to carry. Needed when the
+    # RetCtx: drop a kind the primary root happens to carry. Needed when the
     # same root also supplies that kind under a LABEL (the response-path-on series),
     # which would otherwise be drawn twice -- once labelled, once under its bare kind.
     if exclude:
@@ -74,7 +74,7 @@ def curves(root, extra=(), repetitions=None, exclude=()):
             rows = [r for r in rows if r['kind'] != kind]
         rows += added
     if repetitions:
-        # Tomislav-RetCtx: plot a subset of the runs (n=1 while a campaign is still
+        # RetCtx: plot a subset of the runs (n=1 while a campaign is still
         # measuring its later repetitions). The band then collapses onto the line.
         # Applied AFTER the extras merge so a borrowed baseline is filtered the same way
         # and every curve in the figure carries the same number of runs.
@@ -162,7 +162,7 @@ def main():
                              "axis. Neither subsumes the other.")
     parser.add_argument('--legend-cols', type=int, default=0,
                         help='legend columns; 0 puts every entry on one row. Eight series need 4.')
-    # Tomislav-RetCtx: the min-max spread as error bars instead of a shaded band.
+    # RetCtx: the min-max spread as error bars instead of a shaded band.
     parser.add_argument('--spread', choices=('band', 'errorbars'), default='band',
                         help='how to draw the min-max spread across repetitions (default shaded band)')
     parser.add_argument('--spaghetti', action='store_true',
@@ -179,7 +179,7 @@ def main():
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    # Tomislav-RetCtx: drawn at final on-page size (one column wide), so these are the
+    # RetCtx: drawn at final on-page size (one column wide), so these are the
     # point sizes the reader sees. Do NOT draw large and scale down. Default 9 pt matches
     # ACM body text, so figure type reads at the same size as the prose around it.
     fs = args.fontsize

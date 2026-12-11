@@ -21,7 +21,7 @@ func NewSearchServiceImpl(ctx context.Context, geoService GeoService, rateServic
 	return &SearchServiceImpl{geoService: geoService, rateService: rateService}, nil
 }
 
-// Tomislav-RetCtx: same downstream calls, in the same order, as hotelreservation.SearchServiceImpl.
+// RetCtx: same downstream calls, in the same order, as hotelreservation.SearchServiceImpl.
 func (s *SearchServiceImpl) Nearby(ctx context.Context, lat float64, lon float64, inDate string, outDate string) ([]string, error) {
 	var nearby_hotels []string
 	nearby_hotel_ids, err := s.geoService.Nearby(ctx, lat, lon)

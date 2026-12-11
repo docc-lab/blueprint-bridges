@@ -80,5 +80,5 @@
   },
   "arrival_process": "Poisson: wrk2 -D exp (exponential gaps per connection) for point warmup and measurement; settle/prefill unchanged fixed schedule",
   "trace_pipeline": "SDK -> per-node otelcol DaemonSet (node-1..8, passthrough: otlp->batch->otlp, 1 CPU/4Gi) -> Jaeger (24 CPU) -> Elasticsearch 7.17 (8 CPU, 4g heap, fresh SSD dir per point) on node-9; real-work store tuning",
-  "baseline": "no-tracing curve: /storage/tomislav/socialnet-ssd-ramp-poisson-20261210 (same placement, Go settings, protocol)"
+  "baseline": "no-tracing curve: /storage/$USER/socialnet-ssd-ramp-poisson-20261210 (same placement, Go settings, protocol)"
 }

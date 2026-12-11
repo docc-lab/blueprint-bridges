@@ -1,6 +1,6 @@
 package main
 
-// Tomislav-RetCtx: a measured checkpoint fraction can accompany a conditional
+// RetCtx: a measured checkpoint fraction can accompany a conditional
 // payload histogram. Separate random streams choose membership and value size;
 // position-based draws preserve both across worker/batch assignment changes.
 // This models the marginal span mix, not a trace's TTL or topology.

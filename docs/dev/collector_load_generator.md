@@ -1,6 +1,6 @@
 # Collector load-generator recovery
 
-Tomislav-RetCtx: reviewed September 13, 2026 against the supplied
+RetCtx: reviewed September 13, 2026 against the supplied
 `bridges.pdf`, section 5.5 (page 13), Figure 13 (page 14), and the surviving
 generator source. This records the recovered experiment specification; it does
 not report a new collector measurement.
@@ -64,7 +64,7 @@ local repositories or their available history.
 
 ## Rebuilt generator
 
-Tomislav-RetCtx: [utils/spanload](../../utils/spanload/README.md) now provides
+RetCtx: [utils/spanload](../../utils/spanload/README.md) now provides
 the standalone replacement, built by [build_spanload.sh](../../utils/build_spanload.sh).
 It constructs OTLP protobuf directly over gRPC or HTTP, adds no implicit span
 attributes, uses binary bridge values, and accepts explicit per-CPD payload sizes.
@@ -79,7 +79,7 @@ metrics snapshots. The collector fixture now uses batch/protobuf-file settings
 as clarified by the user. Its initial JSON setting was incorrect for the intended
 experiment; the earlier JSON measurements remain separately labeled.
 
-Tomislav-RetCtx: checkpoint payload sizes can also vary per emitted `_br` using
+RetCtx: checkpoint payload sizes can also vary per emitted `_br` using
 a weighted discrete distribution, empirical sample frequencies, or an inclusive
 integer uniform range. `--bridge-distribution FILE` selects a JSON distribution;
 `--sizes-file` also accepts distributions in bridge/CPD entries. Fixed sizes
@@ -94,7 +94,7 @@ large-payload tails; it does not model topology, inter-checkpoint correlations,
 or random checkpoint frequency. Size histograms include attempts from failed
 RPCs because OTLP acknowledgements cannot identify accepted sizes individually.
 
-Tomislav-RetCtx: on September 14, `payload_percentages.json` supplied complete
+RetCtx: on September 14, `payload_percentages.json` supplied complete
 PB0/CGP0/SB3 size histograms for Uber day 1 with random CPD 2–8 and seed 42.
 [The converter](../../utils/generate_spanload_distributions.py) produces
 [load-generator profiles](../../utils/spanload/profiles/uber-day1-random2-8/manifest.json)
@@ -135,34 +135,34 @@ passed a real-collector loopback check: eight gRPC baseline/bridge combinations
 plus an HTTP warmup/ramp produced 240 unique spans. Receiver-accepted and
 exporter-sent counters both reached 240. Exported JSON confirmed zero or ten
 baseline attributes, additional byte-valued bridge metadata, checkpoint cadence,
-and exact payload lengths. [The artifact summary](/users/tomislav/deployments/collector-load/spanload-smoke-20260913-wvmod5o2/SUMMARY.json)
+and exact payload lengths. The artifact summary (`~/deployments/collector-load/spanload-smoke-20260913-wvmod5o2/SUMMARY.json`, on the experiment head node)
 has the results; its directory retains configuration, binary hashes, raw spans,
 metrics, and per-run manifests. This was a small correctness check, not a
 saturation benchmark. The temporary collector was stopped; Kubernetes was not
 modified and the generator image was not pushed.
 
-Tomislav-RetCtx: the variable-size follow-up passed `go test -race ./... -count=1`
+RetCtx: the variable-size follow-up passed `go test -race ./... -count=1`
 and native/container builds (`spanload:distributions-20260913`). A local collector
 accepted and exported 3,600 spans, including 1,200 checkpoint payloads, across
 weighted, empirical, and uniform inputs over gRPC and HTTP. Decoded lengths
 matched independent seeded draws and reported histograms/byte totals. Different
 worker counts and batch boundaries yielded the same per-position sizes. Empty
 checkpoint values retained their binary type. The
-[distribution verification artifacts](/users/tomislav/deployments/collector-load/spanload-distributions-20260913-huo8w7ta/SUMMARY.json)
+distribution verification artifacts (`~/deployments/collector-load/spanload-distributions-20260913-huo8w7ta/SUMMARY.json`, on the experiment head node)
 include a replayable verification script, inputs, manifests, raw exported spans,
 metrics, and binary/image hashes. The temporary collector was stopped after this
 correctness check.
 
-Tomislav-RetCtx: the September 14 histogram converter passed four tests with
+RetCtx: the September 14 histogram converter passed four tests with
 invalid-input subcases, including byte-accounting and single-occurrence tail
 preservation. Native `spanload --dry-run` loaded all three real profiles and
 preserved every normalized bin weight, range, and mean; sample byte lengths
 matched independent seeded draws. The
-[import verification record](/users/tomislav/deployments/collector-load/spanload-histogram-import-20260914-tx90zsw9/SUMMARY.json)
+import verification record (`~/deployments/collector-load/spanload-histogram-import-20260914-tx90zsw9/SUMMARY.json`, on the experiment head node)
 retains source/profiles and raw dry runs. This conversion required no binary
 change or collector traffic.
 
-Tomislav-RetCtx: the initial September 14 **JSON-export** zero-semconv saturation comparison
+RetCtx: the initial September 14 **JSON-export** zero-semconv saturation comparison
 ran vanilla, PB, CGPB, and SB through separate rising-rate ramps with a one-CPU,
 4-GiB collector and the batch/JSON-file-to-`/dev/null` pipeline. A new seeded
 `--checkpoint-fraction` option matched the corpus's 52.51% checkpoint share;
@@ -170,13 +170,13 @@ conditional sizes came from the supplied histograms. Across 37 rate steps, the
 final export plateaus were about 386.7k/256.2k/254.6k/251.5k spans/s respectively,
 at approximately 99% collector CPU. Generator CPU stayed below 0.81 of its four
 available cores. The
-[full report and ramp figures](/users/tomislav/deployments/collector-load/spanload-zero-ramp-20260914T144131Z/RESULTS.md)
+full report and ramp figures (`~/deployments/collector-load/spanload-zero-ramp-20260914T144131Z/RESULTS.md`, on the experiment head node)
 retain steady-window calculations, raw counters, process/resource metadata,
 source/binary hashes, and the initial connection-refusal qualification. All
 phase counters reconciled with collector acceptance/export deltas; temporary
 collectors were removed after completion. These are single ramps per variant.
 
-Tomislav-RetCtx: the **JSON-export** ten-attribute follow-up used `--profile semconv10-example`
+RetCtx: the **JSON-export** ten-attribute follow-up used `--profile semconv10-example`
 with identical generator/collector binaries, CPU/memory limits, histograms,
 checkpoint share, and pacing settings. Across 22 steps, vanilla/PB/CGPB/SB
 plateaued at 75,160/70,025/69,911/69,178 spans/s, around 98% collector CPU.
@@ -185,12 +185,12 @@ was 6.83%/6.98%/7.96%, versus 33.75%/34.17%/34.96% without semconv. Generator
 CPU stayed below 1.20 cores; all 26,648,096 acknowledgements matched exports,
 with no RPC failures, collector refusals, or exporter failures. Temporary
 collectors were removed. The
-[comparison report](/users/tomislav/deployments/collector-load/spanload-semconv10-ramp-20260914T153113Z/RESULTS.md)
+comparison report (`~/deployments/collector-load/spanload-semconv10-ramp-20260914T153113Z/RESULTS.md`, on the experiment head node)
 includes both ramp curves, raw data, and an analysis script. This is one ramp
 per variant using the illustrative ten-attribute profile, not a recovery of
 the paper's exact attribute values.
 
-Tomislav-RetCtx: the corrected September 14 runs use the requested protobuf file
+RetCtx: the corrected September 14 runs use the requested protobuf file
 exporter to `/dev/null`, with unchanged generator/collector binaries and the same
 one-CPU/4-GiB collector budget. Four independent open-loop generators share the
 aggregate offered rate. Across 37 steps, vanilla/PB/CGPB/SB reached
@@ -208,9 +208,9 @@ while the ten-attribute result fell to 108,037/s. Batching is not a uniform gain
 All 37 ramp points and 16 controls passed independent counter/window audits;
 238,826,524 ramp acknowledgements matched collector exports with no RPC failures,
 receiver refusals, or exporter failures. Bounded sender queue drops remain visible.
-The [corrected report and figures](/users/tomislav/deployments/collector-load/spanload-proto-ramps-20260914T155957Z/RESULTS.md)
+The corrected report and figures (`~/deployments/collector-load/spanload-proto-ramps-20260914T155957Z/RESULTS.md`, on the experiment head node)
 retain full raw data, CPU profiles, and a reproducible analysis script. Temporary
 collectors were removed; application services and Kubernetes were unchanged.
 
-PDF provenance: `/users/tomislav/bridges.pdf`, SHA-256
+PDF provenance: `~/bridges.pdf`, SHA-256
 `5561af7d07c0b5eb362dfb53d2c2ecec1d90e348dd855676ce96798a1b8daa71`.

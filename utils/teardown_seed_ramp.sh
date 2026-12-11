@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # Wrapper: teardown -> apply -> NodePort patch -> seed -> ramp_with_snapshots.sh
 #
 # Usage: teardown_seed_ramp.sh <build_dir> <variant> <out_dir> [BREAK_SECS]
@@ -27,7 +30,7 @@ if [ -z "$BUILD_DIR" ] || [ -z "$VARIANT" ] || [ -z "$OUT_DIR" ]; then
   exit 1
 fi
 
-K8S=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/build_${BUILD_DIR}/k8s
+K8S=$BP_REPO/examples/dsb_sn/build_${BUILD_DIR}/k8s
 if [ ! -d "$K8S" ]; then
   echo "ERROR: $K8S does not exist" >&2; exit 1
 fi
@@ -64,9 +67,9 @@ echo "wrk2api NodePort: $NP"
 sleep 15
 
 echo "=== Seed ==="
-cd /users/tomislav/DeathStarBench/socialNetwork
-python3 /users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port "$NP" 2>&1 | tail -5
+cd $SIBLINGS/DeathStarBench/socialNetwork
+python3 $BP_REPO/examples/dsb_sn/scripts/init_social_graph.py --ip 10.10.1.1 --port "$NP" 2>&1 | tail -5
 
 echo "=== Run ramp_with_snapshots.sh $VARIANT $OUT_DIR $BREAK_SECS ==="
-/users/tomislav/blueprint-docc-mod/utils/ramp_with_snapshots.sh "$VARIANT" "$OUT_DIR" "$BREAK_SECS"
+$BP_REPO/utils/ramp_with_snapshots.sh "$VARIANT" "$OUT_DIR" "$BREAK_SECS"
 echo "=== DONE → $OUT_DIR ==="

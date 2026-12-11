@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx (user 2026-09-25): several apps' response-vs-achieved figures stacked into ONE figure: one row per app
+"""RetCtx (user 2026-09-25): several apps' response-vs-achieved figures stacked into ONE figure: one row per app
 (mean | p99), one legend at the top, one x-axis label at the bottom; each row keeps its own x range and latency caps. Pooling
 and error bars are plot_resp_vs_achieved.py's (imported), so each row is identical to that app's single figure.
 usage: plot_resp_vs_achieved_combined.py --config rows.json --out PREFIX   (rows.json as for plot_ramp_combined.py)"""

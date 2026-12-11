@@ -41,7 +41,7 @@ func defaultFanoutCollectorConfig() string {
 //go:embed fanout.json
 var defaultFanoutTopology []byte
 
-// Tomislav-RetCtx: FanoutTopology compiles JSON/YAML into a rooted DAG. Shared downstream services and
+// RetCtx: FanoutTopology compiles JSON/YAML into a rooted DAG. Shared downstream services and
 // repeated child entries are allowed; every child entry generates one call.
 type FanoutTopology struct {
 	Schema     string                    `json:"$schema,omitempty" yaml:"$schema,omitempty"`
@@ -238,11 +238,11 @@ func makeFanoutSpec(spec wiring.WiringSpec, topology FanoutTopology, kind string
 			service = workflow.Service[*leaf.FanoutNodeImpl](spec, serviceName(name), args...)
 		}
 		if name == topology.Root {
-			// Tomislav-RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
+			// RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
 			opentelemetry.InstrumentHTTP(spec, service, collector)
 			http.Deploy(spec, service)
 		} else {
-			// Tomislav-RetCtx: gRPC nodes are traced with gRPC interceptors; build with
+			// RetCtx: gRPC nodes are traced with gRPC interceptors; build with
 			// OT_GRPC_MODE=wrapper to get the old wrapper services instead.
 			opentelemetry.InstrumentGRPC(spec, service, collector)
 			grpc.DeployWithTimeout(spec, service, rpcTimeout)

@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: validate and switch fixed/ranged collector CPD options."""
+"""RetCtx: validate and switch fixed/ranged collector CPD options."""
 
 
 def validate(cpd=None, minimum=None, maximum=None):

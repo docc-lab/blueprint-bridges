@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: response-time ramps and span-drop-rate ramps from the e2e run.
+"""RetCtx: response-time ramps and span-drop-rate ramps from the e2e run.
 
 Reads completed cases under <root>/run, aggregates per offered rate across
 repetitions (mean, sample SD), and writes analysis/drops.{json,csv} plus
@@ -234,7 +234,7 @@ def main():
                     row = point_drops(point, kind)
                     row['kind'] = label
                     rows.append(row)
-        # Tomislav-RetCtx: the same label may appear more than once -- one --extra per
+        # RetCtx: the same label may appear more than once -- one --extra per
         # campaign root when repetitions live in separate roots. Those rows ACCUMULATE
         # into a single series; appending the label again would draw it once per root.
         if label not in COLORS:
@@ -244,7 +244,7 @@ def main():
             kinds.append(label)
     KINDS = tuple(kinds)
     if args.repetition:
-        # Tomislav-RetCtx: applied after every source is loaded, so a borrowed baseline is cut
+        # RetCtx: applied after every source is loaded, so a borrowed baseline is cut
         # to the same runs as the primary root and no curve gets a tighter error bar than another.
         rows = [r for r in rows if r['repetition'] in args.repetition]
         assert rows, ('no points for repetitions', args.repetition)

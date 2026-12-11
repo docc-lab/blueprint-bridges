@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: convert simulator histograms to exact spanload size weights."""
+"""RetCtx: convert simulator histograms to exact spanload size weights."""
 
 import argparse
 import hashlib
@@ -92,7 +92,7 @@ def convert(data, input_name):
     outputs = {}
     summary = {
         "schema": "spanload.simulator_distributions.v1",
-        "annotation": "Tomislav-RetCtx: simulator count histograms converted to _br byte-value distributions.",
+        "annotation": "RetCtx: simulator count histograms converted to _br byte-value distributions.",
         "input_file": input_name,
         "input_sha256": input_hash,
         "input_schema": SCHEMA,
@@ -129,7 +129,7 @@ def convert(data, input_name):
             matches(row.get("percentage"), 100 * count / total, label + ".percentage")
             matches(row.get("cumulative_percentage"), 100 * cumulative / total, label + ".cumulative_percentage")
             byte_sum += size * count
-            # Tomislav-RetCtx: simulator key/type overhead is separate from the
+            # RetCtx: simulator key/type overhead is separate from the
             # OTLP value. Integer counts avoid rounded-percentage tail loss.
             values.append({"bytes": size - KEY_TYPE_BYTES, "weight": count})
             previous = size
@@ -137,7 +137,7 @@ def convert(data, input_name):
         require(integer(histogram.get("min_bytes"), f"{original}.min_bytes") == bins[0]["bytes"], f"{original} min_bytes mismatch")
         require(integer(histogram.get("max_bytes"), f"{original}.max_bytes") == bins[-1]["bytes"], f"{original} max_bytes mismatch")
         matches(histogram.get("mean_bytes"), byte_sum / total, f"{original}.mean_bytes")
-        description = (f"Tomislav-RetCtx: {input_name} sha256={input_hash}; "
+        description = (f"RetCtx: {input_name} sha256={input_hash}; "
                        f"{corpus['name']}, {original}, CPD {lo}..{hi}, checkpoint seed {config['checkpoint_seed']}; "
                        f"source histogram sha256={histogram_hash}; exact counts, full tail; "
                        "4-byte _br key/type overhead subtracted. See sibling manifest.json for simulation settings.")

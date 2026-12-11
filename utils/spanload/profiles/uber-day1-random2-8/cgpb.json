@@ -1,5 +1,5 @@
 {
-  "source": "Tomislav-RetCtx: payload_percentages.json sha256=93da3fa499435d4e5f0588a28d59badd97d5acdb2c25472c52a8e2d8568f0618; Uber day 1, CGP0, CPD 2..8, checkpoint seed 42; source histogram sha256=0dcd6cd573f10e979f5315471362b25f40f3feb5e17b2f6d4d66c3684adf5795; exact counts, full tail; 4-byte _br key/type overhead subtracted. See sibling manifest.json for simulation settings.",
+  "source": "RetCtx: payload_percentages.json sha256=93da3fa499435d4e5f0588a28d59badd97d5acdb2c25472c52a8e2d8568f0618; Uber day 1, CGP0, CPD 2..8, checkpoint seed 42; source histogram sha256=0dcd6cd573f10e979f5315471362b25f40f3feb5e17b2f6d4d66c3684adf5795; exact counts, full tail; 4-byte _br key/type overhead subtracted. See sibling manifest.json for simulation settings.",
   "type": "discrete",
   "values": [
     {

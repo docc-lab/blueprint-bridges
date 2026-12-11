@@ -24,7 +24,7 @@ import (
 // Wiring spec that represents the original configuration of the HotelReservation application.
 // Each service is deployed in a separate container with all inter-service communication happening via GRPC.
 // FrontEnd service provides a http frontend for making requests.
-// Tomislav-RetCtx: use the same custom collector/config pipeline as Social Network.
+// RetCtx: use the same custom collector/config pipeline as Social Network.
 var Original = cmdbuilder.SpecOption{
 	Name:        "original",
 	Description: "Deploys the original configuration of the DeathStarBench application.",
@@ -36,7 +36,7 @@ func makeOriginalSpec(spec wiring.WiringSpec) ([]string, error) {
 	return makeHotelSpec(spec, "", false, true, collectorConfig("pb"), true)
 }
 
-// Tomislav-RetCtx: instrument=false builds the NO-TRACING baseline (docker_nt_es): identical
+// RetCtx: instrument=false builds the NO-TRACING baseline (docker_nt_es): identical
 // topology, backends, gRPC/HTTP deployment and Go runtime to the traced variants, but no
 // opentelemetry.Instrument, so services create no spans, propagate no context and run no
 // exporter. The otelcol/jaeger/ES pods are still deployed and sit idle, so nt vs v differs in
@@ -132,7 +132,7 @@ func applyDefaults(spec wiring.WiringSpec, serviceName string, collectorName str
 	procName := fmt.Sprintf("%s_proc", serviceName)
 	ctrName := fmt.Sprintf("%s_ctr", serviceName)
 	if instrument {
-		// Tomislav-RetCtx: gRPC services are traced with gRPC interceptors; build with
+		// RetCtx: gRPC services are traced with gRPC interceptors; build with
 		// OT_GRPC_MODE=wrapper to get the old wrapper services instead.
 		opentelemetry.InstrumentGRPC(spec, serviceName, collectorName)
 	}
@@ -145,7 +145,7 @@ func applyHTTPDefaults(spec wiring.WiringSpec, serviceName string, collectorName
 	procName := fmt.Sprintf("%s_proc", serviceName)
 	ctrName := fmt.Sprintf("%s_ctr", serviceName)
 	if instrument {
-		// Tomislav-RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
+		// RetCtx: HTTP services are traced with HTTP middleware; OT_GRPC_MODE=wrapper for the old wrappers.
 		opentelemetry.InstrumentHTTP(spec, serviceName, collectorName)
 	}
 	http.Deploy(spec, serviceName)

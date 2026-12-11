@@ -1,4 +1,4 @@
-// Tomislav-RetCtx: pre-seed one HotelReservation database with a larger, consistent dataset,
+// RetCtx: pre-seed one HotelReservation database with a larger, consistent dataset,
 // BEFORE its service starts.  Runs in the legacy mongo shell (the mongo:4.4 image of the
 // deployments), once per database:
 //

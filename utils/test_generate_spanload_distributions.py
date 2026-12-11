@@ -1,4 +1,4 @@
-"""Tomislav-RetCtx: histogram integrity, byte accounting, and tail preservation."""
+"""RetCtx: histogram integrity, byte accounting, and tail preservation."""
 
 import copy
 import hashlib

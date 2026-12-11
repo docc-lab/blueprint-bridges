@@ -30,7 +30,7 @@ var (
 	DockerSBES   = makeVariant("sb", true)
 	DockerVES    = makeVariant("v", true)
 	DockerRCES   = makeVariant("rc", true)
-	// Tomislav-RetCtx: no-tracing baseline (vanilla collector config; collector pods idle).
+	// RetCtx: no-tracing baseline (vanilla collector config; collector pods idle).
 	DockerNTES = makeVariantNT()
 )
 

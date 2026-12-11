@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/UrlShortenService/UrlShortenHandler.h. Upstream's handler also receives url-shorten-memcached, but
 // only GetExtendedUrls would use it and upstream leaves that unimplemented (lines 169-176), so no cache is wired here.
 
@@ -25,12 +25,12 @@ type UrlShortenService interface {
 type UrlShortenServiceImpl struct {
 	urlShortenDB backend.NoSQLDatabase
 	hostname     string
-	lock         sync.Mutex // Tomislav-RetCtx: upstream _thread_lock around the generator (lines 61-65)
-	generator    *rand.Rand // Tomislav-RetCtx: upstream's static std::mt19937 seeded with the start-up time (lines 44-45)
+	lock         sync.Mutex // RetCtx: upstream _thread_lock around the generator (lines 61-65)
+	generator    *rand.Rand // RetCtx: upstream's static std::mt19937 seeded with the start-up time (lines 44-45)
 }
 
 // Creates a [UrlShortenService] instance for converting raw urls to shortened urls and vice versa.
-// Tomislav-RetCtx: UrlShortenHandler::UrlShortenHandler (lines 47-55); the index is created in UrlShortenService.cpp
+// RetCtx: UrlShortenHandler::UrlShortenHandler (lines 47-55); the index is created in UrlShortenService.cpp
 // (line 63, unique url-shorten.shortened_url), retried until it exists.
 func NewUrlShortenServiceImpl(ctx context.Context, urlShortenDB backend.NoSQLDatabase) (UrlShortenService, error) {
 	if err := ensureIndex(urlShortenDB, "url-shorten", "url-shorten", "shortened_url", true); err != nil {
@@ -40,7 +40,7 @@ func NewUrlShortenServiceImpl(ctx context.Context, urlShortenDB backend.NoSQLDat
 		generator: rand.New(rand.NewSource(time.Now().UnixMilli() % 0xffffffff))}, nil
 }
 
-// Tomislav-RetCtx: UrlShortenHandler::_GenRandomStr, lines 57-67: a-zA-Z0-9 (62 characters), uniform, under the lock.
+// RetCtx: UrlShortenHandler::_GenRandomStr, lines 57-67: a-zA-Z0-9 (62 characters), uniform, under the lock.
 func (u *UrlShortenServiceImpl) genRandomStr(length int) string {
 	const charMap = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" // lines 58-59
 	b := make([]byte, length)
@@ -53,7 +53,7 @@ func (u *UrlShortenServiceImpl) genRandomStr(length int) string {
 }
 
 // Implements ComposeUrls interface
-// Tomislav-RetCtx: UrlShortenHandler::ComposeUrls, lines 68-167.
+// RetCtx: UrlShortenHandler::ComposeUrls, lines 68-167.
 func (u *UrlShortenServiceImpl) ComposeUrls(ctx context.Context, reqID int64, urls []string) ([]URL, error) {
 	var targetURLs []URL
 	if len(urls) == 0 { // line 87: nothing is stored for a post without URLs
@@ -65,7 +65,7 @@ func (u *UrlShortenServiceImpl) ComposeUrls(ctx context.Context, reqID int64, ur
 		targetURLs = append(targetURLs, target)
 		docs = append(docs, target) // lines 127-132: {shortened_url, expanded_url}
 	}
-	// Tomislav-RetCtx: lines 96-153: one bulk insert of all documents (mongoc_bulk_operation_execute, line 134), run as
+	// RetCtx: lines 96-153: one bulk insert of all documents (mongoc_bulk_operation_execute, line 134), run as
 	// a future that is joined right away (lines 155-162).
 	collection, err := u.urlShortenDB.GetCollection(ctx, "url-shorten", "url-shorten") // lines 106-115
 	if err != nil {
@@ -78,7 +78,7 @@ func (u *UrlShortenServiceImpl) ComposeUrls(ctx context.Context, reqID int64, ur
 }
 
 // Implements UrlShortenService interface.
-// Tomislav-RetCtx: UrlShortenHandler::GetExtendedUrls, lines 169-176: upstream returns without doing anything.
+// RetCtx: UrlShortenHandler::GetExtendedUrls, lines 169-176: upstream returns without doing anything.
 func (u *UrlShortenServiceImpl) GetExtendedUrls(ctx context.Context, reqID int64, shortenedUrls []string) ([]string, error) {
 	return []string{}, nil
 }

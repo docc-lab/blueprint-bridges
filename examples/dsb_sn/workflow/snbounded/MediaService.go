@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/MediaService/MediaHandler.h.
 
 import (
@@ -24,7 +24,7 @@ func NewMediaServiceImpl(ctx context.Context) (MediaService, error) {
 }
 
 // Implements MediaService interface
-// Tomislav-RetCtx: MediaHandler::ComposeMedia, lines 30-60.
+// RetCtx: MediaHandler::ComposeMedia, lines 30-60.
 func (m *MediaServiceImpl) ComposeMedia(ctx context.Context, reqID int64, mediaTypes []string, mediaIds []int64) ([]Media, error) {
 	var medias []Media
 	if len(mediaTypes) != len(mediaIds) { // lines 44-50

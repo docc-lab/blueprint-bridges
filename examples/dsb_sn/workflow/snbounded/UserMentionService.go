@@ -1,6 +1,6 @@
 package snbounded
 
-// Tomislav-RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
+// RetCtx: references are to DeathStarBench commit 6ecb097 (2024-06-27),
 // socialNetwork/src/UserMentionService/UserMentionHandler.h. The cache is user-memcached (shared with the user service),
 // key "<username>:user_id", value the decimal user id.
 
@@ -25,13 +25,13 @@ type UserMentionServiceImpl struct {
 }
 
 // Creates a [UserMentionService] instance that looks up the user ids of the mentioned usernames.
-// Tomislav-RetCtx: UserMentionHandler::UserMentionHandler (lines 32-37).
+// RetCtx: UserMentionHandler::UserMentionHandler (lines 32-37).
 func NewUserMentionServiceImpl(ctx context.Context, userCache backend.Cache, userDB backend.NoSQLDatabase) (UserMentionService, error) {
 	return &UserMentionServiceImpl{userCache: userCache, userDB: userDB}, nil
 }
 
 // Implements the UserMentionService interface
-// Tomislav-RetCtx: UserMentionHandler::ComposeUserMentions, lines 39-231.
+// RetCtx: UserMentionHandler::ComposeUserMentions, lines 39-231.
 func (u *UserMentionServiceImpl) ComposeUserMentions(ctx context.Context, reqID int64, usernames []string) ([]UserMention, error) {
 	var userMentions []UserMention
 	if len(usernames) == 0 { // line 54: nothing at all is done for a post without mentions
@@ -42,7 +42,7 @@ func (u *UserMentionServiceImpl) ComposeUserMentions(ctx context.Context, reqID 
 		notCached[name] = true
 	}
 
-	// Tomislav-RetCtx: lines 61-143: one memcached multi-get of "<username>:user_id" for every username, in request
+	// RetCtx: lines 61-143: one memcached multi-get of "<username>:user_id" for every username, in request
 	// order; each value returned becomes a mention (memcached returns a value per requested key, duplicates included).
 	keys := make([]string, len(usernames))
 	values := make([]int64, len(usernames))
@@ -65,7 +65,7 @@ func (u *UserMentionServiceImpl) ComposeUserMentions(ctx context.Context, reqID 
 		}
 	}
 
-	// Tomislav-RetCtx: lines 145-227: the rest from MongoDB user.user, one find {username: {$in: [...]}} (usernames in
+	// RetCtx: lines 145-227: the rest from MongoDB user.user, one find {username: {$in: [...]}} (usernames in
 	// std::map order, i.e. sorted); every document returned becomes a mention. Nothing is written back to memcached.
 	if len(notCached) > 0 { // line 146
 		names := make([]string, 0, len(notCached))

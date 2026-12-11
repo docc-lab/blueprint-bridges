@@ -1,6 +1,6 @@
 # SDK checkpoint refusal and reverse context
 
-Tomislav-RetCtx: checkpoint rejection and upstream emission are decided by the
+RetCtx: checkpoint rejection and upstream emission are decided by the
 SDK on live spans. Rejection changes checkpoint data and priority; the span
 still enters its normal export buffer. Application methods remain unchanged.
 
@@ -41,12 +41,12 @@ checkpoints: they retain their data and consume returns without leaf rejection.
 SB's explicit synthetic `__bag.force_lp` spans remain LP and pass returns
 unchanged; they do not spend a reverse hop.
 
-Tomislav-RetCtx: the former provider-wide `RT_POLICY`/`RT_DEPTH` bundle decision
+RetCtx: the former provider-wide `RT_POLICY`/`RT_DEPTH` bundle decision
 is removed from SDK routing. Those environment variables no longer select
 emission points. Deployment helpers accept their old arguments for compatibility
 and label them deprecated; CPD configuration determines reverse TTL distances.
 
-Tomislav-RetCtx: `reverse_policy` also accepts `probability` (fixed configured p),
+RetCtx: `reverse_policy` also accepts `probability` (fixed configured p),
 `inverse_depth` (1/origin depth), or `depth_linear` (higher probability at deeper
 receivers). These modes independently sample each TTL-free returned truss;
 original checkpoints still absorb all returns. See the
@@ -82,7 +82,7 @@ d:   origin span ID (8 bytes) || uvarint(absolute depth) || exact SDK truss byte
 ttl: independent reverse countdown (JSON integer, 0–255)
 ```
 
-Tomislav-RetCtx: `ttl` is separate segment metadata, leaving the binary `d`
+RetCtx: `ttl` is separate segment metadata, leaving the binary `d`
 payload unchanged. Probability-mode checkpoints also omit the TTL. A TTL-free
 checkpoint uses the receiver's configured probability policy, or waits for an
 original checkpoint/root under the default TTL policy. Explicit TTL segments

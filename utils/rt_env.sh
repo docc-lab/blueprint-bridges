@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set reverse-truss runtime knobs on deployed dsb_sn services (after --apply)
 # ./rt_env.sh <policy> <depth> <parentid> <leaf-reject> [leaf-regex] [root-regex]
-# Tomislav-RetCtx: RT_LEAF_REJECT applies only to unscheduled leaves; spans
+# RetCtx: RT_LEAF_REJECT applies only to unscheduled leaves; spans
 # still export. Collector config selects per-truss TTL or probability routing.
 # The first two positional arguments remain accepted but no longer affect SDK
 # routing. See docs/dev/reverse_truss.md for original-checkpoint/TTL emission.
@@ -13,4 +13,4 @@ kubectl set env deploy,daemonset --all --containers='*' \
 kubectl get deploy,daemonset -o name | grep -E "$ROOT" | xargs -r -I{} kubectl set env {} RT_ROOT=on
 kubectl get deploy,daemonset -o name | grep -E "$LEAF" | xargs -r -I{} kubectl set env {} RT_LEAF_REJECT="$REJ"
 echo "reverse-truss ON; routing uses collector configuration; parentid=$PAR; roots=$ROOT; leaves=$LEAF @ $REJ"
-echo "Tomislav-RetCtx: legacy policy=$POL/depth=$DEPTH arguments are ignored by SDK routing"
+echo "RetCtx: legacy policy=$POL/depth=$DEPTH arguments are ignored by SDK routing"

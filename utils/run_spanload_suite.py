@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: repeated complete rate grids with one memory-protected collector."""
+"""RetCtx: repeated complete rate grids with one memory-protected collector."""
 
 import argparse
 from datetime import datetime, timezone
@@ -101,7 +101,7 @@ def main():
         shutil.copytree(REPO / 'utils/spanload', root / 'generator-source',
                         ignore=shutil.ignore_patterns('bin', 'runs', '__pycache__'))
         stages = plan(root, args.repetitions)
-        manifest = {'annotation': 'Tomislav-RetCtx: complete rate grids, three repeated ramps, separate memory-limiter controls.',
+        manifest = {'annotation': 'RetCtx: complete rate grids, three repeated ramps, separate memory-limiter controls.',
             'created': now(), 'seconds': args.seconds, 'repetitions': args.repetitions,
             'ramp_source_sha256': sha256(REPO / 'utils/run_spanload_ramp.py'),
             'generator_binary_sha256': sha256(REPO / 'utils/spanload/bin/spanload'),

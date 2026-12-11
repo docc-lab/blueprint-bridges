@@ -1,4 +1,4 @@
--- Tomislav-RetCtx: wrk2 workload for the Blueprint HotelReservation frontend: SearchHandler only,
+-- RetCtx: wrk2 workload for the Blueprint HotelReservation frontend: SearchHandler only,
 -- the request type with the largest call depth and the most RPCs
 --   frontend -> search -> {geo, rate}; frontend -> reservation; frontend -> profile
 -- (5 RPCs, 11 spans), the HotelReservation counterpart of Social Network's compose-post.lua.
@@ -12,7 +12,7 @@
 --
 -- Seeding and thread-id handling are the same as compose-post.lua: RANDOM_SEED + thread id.
 --
--- Tomislav-RetCtx (2026-10-30): stay length knob.  The reservation service does two sequential cache
+-- RetCtx (2026-10-30): stay length knob.  The reservation service does two sequential cache
 -- round trips per hotel and night, so the nights per search set the per-request work (DSB's default
 -- 1..15 nights, mean 4.5).  STAY_MIN_NIGHTS / STAY_MAX_NIGHTS (environment, defaults 1 / 15 = DSB's
 -- distribution) bound the stay; check-out never passes 2015-04-24.

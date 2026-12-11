@@ -1,4 +1,4 @@
-// Package hotelnw is the ZERO-WORK variant of the Hotel Reservation workflow (Tomislav-RetCtx):
+// Package hotelnw is the ZERO-WORK variant of the Hotel Reservation workflow (RetCtx):
 // identical service interfaces, constructors, data types and inter-service call graph, but no
 // database, cache or application compute -- each method only calls its downstream services and
 // returns (empty) results, so the traced call graph and every request/response hop (including the

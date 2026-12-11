@@ -1,6 +1,6 @@
 # Configurable fan-out services
 
-Tomislav-RetCtx: the `docker_fanout` wiring spec builds a synthetic application from a JSON or
+RetCtx: the `docker_fanout` wiring spec builds a synthetic application from a JSON or
 YAML topology and its call patterns. Graphs can contain arbitrary fan-out,
 nested branches, shared downstream services, and repeated calls. The graph
 must be acyclic and reachable from one root.
@@ -202,7 +202,7 @@ these environment variables only in the shell that generates Compose
 does not inject them into containers. See the
 [SDK reverse-context implementation](../../docs/dev/reverse_truss.md).
 
-Tomislav-RetCtx: custom collector YAML may also select `reverse_policy:
+RetCtx: custom collector YAML may also select `reverse_policy:
 inverse_depth`, `depth_linear`, or `probability` with `reverse_probability`.
 Those policies sample each returned truss independently; sibling paths keep
 their own origin depths. See [probability routing](../../docs/dev/reverse_checkpoint_probability.md).
@@ -223,7 +223,7 @@ Consequently, the enclosing server wrapper sees the complete set of returned
 trusses before asking the SDK to prepare its checkpoint. Sibling trusses,
 including bundles from deeper branches, are appended without changing their
 origin span IDs, depths, bytes, or individual TTLs. Their order follows return
-arrival. Tomislav-RetCtx: merging spends no hop; each receiving SDK span emits
+arrival. RetCtx: merging spends no hop; each receiving SDK span emits
 expired trusses and decrements the remaining TTLs, or absorbs all returns if it
 was an original forward checkpoint.
 

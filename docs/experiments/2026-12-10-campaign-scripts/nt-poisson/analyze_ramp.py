@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 import csv
 import gzip
+import os
 import json
 from pathlib import Path
 import re
@@ -12,7 +13,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-sys.path.insert(0, '/users/tomislav/blueprint-bridges/utils')
+sys.path.insert(0, os.path.join(os.environ.get('BLUEPRINT_REPO', os.path.expanduser('~/blueprint-bridges')), 'utils'))
 import spikediag_analyze as diag
 from spikediag_http_fifo import analyse as http
 from gc_logs import GC_LINE

@@ -1,6 +1,6 @@
 {
   "schema": "spanload.simulator_distributions.v1",
-  "annotation": "Tomislav-RetCtx: simulator count histograms converted to _br byte-value distributions.",
+  "annotation": "RetCtx: simulator count histograms converted to _br byte-value distributions.",
   "input_file": "payload_percentages.json",
   "input_sha256": "93da3fa499435d4e5f0588a28d59badd97d5acdb2c25472c52a8e2d8568f0618",
   "input_schema": "bridges.payload_size_percentages.v1",

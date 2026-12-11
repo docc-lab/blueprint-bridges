@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tomislav-RetCtx: verify one protobuf/file collector's capacity with independent senders."""
+"""RetCtx: verify one protobuf/file collector's capacity with independent senders."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +38,7 @@ def cases():
     for profile in ("zero", "semconv10-example"):
         result.append(dict(profile=profile, bridge="none", exporter="proto", generators=4,
                            collector_cores=1, rate=4000000 if profile == "zero" else 1000000, pprof=True))
-        # Tomislav-RetCtx: isolate batching as a possible historical difference;
+        # RetCtx: isolate batching as a possible historical difference;
         # receiver requests remain 512 spans and protobuf/file export is retained.
         result.append(dict(profile=profile, bridge="none", exporter="proto", generators=4,
                            collector_cores=1, rate=4000000 if profile == "zero" else 1000000, collector_batch=8192))
@@ -214,7 +214,7 @@ def main():
         "generator_binary_sha256": sha256(BINARY), "collector_image": json.loads(command(["docker", "image", "inspect", IMAGE]))[0],
         "cases": selected, "checkpoint_fraction": FRACTION,
         "cpu_topology": command(["lscpu", "-e=CPU,CORE,SOCKET,NODE"]),
-        "note": "Tomislav-RetCtx: one collector, one CPU, 4 GiB; OTLP -> batch -> protobuf file export to /dev/null for every control."})
+        "note": "RetCtx: one collector, one CPU, 4 GiB; OTLP -> batch -> protobuf file export to /dev/null for every control."})
     shutil.copy2(__file__, out / Path(__file__).name)
     shutil.copy2(REPO / "utils/run_spanload_ramp.py", out / "run_spanload_ramp.py")
     shutil.copytree(PROFILES, out / "profiles")

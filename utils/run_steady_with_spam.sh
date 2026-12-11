@@ -1,4 +1,7 @@
 #!/bin/bash
+# Locations relative to this checkout; sibling repositories as utils/setup_environment.sh clones them.
+BP_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SIBLINGS=$(dirname "$BP_REPO")
 # Steady-state workload + concurrent trace-pressure spam.
 #
 # Phases:
@@ -32,8 +35,8 @@ SPAM_N=${6:-100}
 }
 mkdir -p "$OUT_DIR"
 
-LUA=/users/tomislav/blueprint-docc-mod/examples/dsb_sn/scripts/compose-post.lua
-SPAMLUA=/users/tomislav/blueprint-docc-mod/utils/spam_post.lua
+LUA=$BP_REPO/examples/dsb_sn/scripts/compose-post.lua
+SPAMLUA=$BP_REPO/utils/spam_post.lua
 POD_LABEL="io.kompose.service=otelcol-${VARIANT}-ctr"
 
 # Get NodePorts.

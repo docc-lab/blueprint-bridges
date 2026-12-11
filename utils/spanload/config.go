@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Tomislav-RetCtx: rate is aggregate across all endpoints and workers in this
+// RetCtx: rate is aggregate across all endpoints and workers in this
 // process. Paper inputs that were not recovered are explicit options.
 type config struct {
 	Endpoints          []string      `json:"endpoints"`
@@ -100,7 +100,7 @@ func parseConfig(args []string, output io.Writer) (config, error) {
 	f.BoolVar(&c.AllowErrors, "allow-errors", false, "Exit successfully despite reported RPC errors/rejections, unsent spans, or scrape errors")
 	f.BoolVar(&c.DryRun, "dry-run", false, "Validate and print manifest/sample protobuf JSON without opening a network connection")
 	f.Usage = func() {
-		fmt.Fprintln(output, "spanload: direct OTLP collector load generator (Tomislav-RetCtx)")
+		fmt.Fprintln(output, "spanload: direct OTLP collector load generator (RetCtx)")
 		fmt.Fprintln(output, "Usage: spanload --endpoint HOST:4317 --insecure --rates 10000,50000 [options]")
 		f.PrintDefaults()
 	}
