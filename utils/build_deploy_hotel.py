@@ -20,6 +20,7 @@ import checkpoint_distance
 import reverse_policy
 import deployment_checks
 import benchmark_storage
+import fit_placement
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / "examples/dsb_hotel"
@@ -160,17 +161,21 @@ def one_per_node(directory, suffix, args):
             continue
         nodes.append(node["metadata"]["labels"]["kubernetes.io/hostname"])
     nodes.sort()
+    if not nodes:
+        raise ValueError("--one-per-node found no Ready schedulable node")
     if len(nodes) < len(SERVICES):
-        raise ValueError(f"--one-per-node requires 8 ready schedulable nodes; found {len(nodes)}")
+        print(f"WARNING: --one-per-node wants {len(SERVICES)} schedulable nodes, found {len(nodes)}; "
+              "sharing nodes round-robin instead", flush=True)
     variant = suffix.replace("_", "-")
     placement = {}
-    for node, service in zip(nodes, SERVICES):
+    for i, service in enumerate(SERVICES):
+        node = nodes[i % len(nodes)]
         names = [f"{service}-service-{variant}-ctr"]
         if service in ("geo", "rate", "profile", "recomd", "user", "reserv"):
             names.append(f"{service}-db-{variant}-ctr")
         if service in ("rate", "profile", "reserv"):
             names.append(f"{service}-cache-{variant}-ctr")
-        placement[node] = [{name: {}} for name in names]
+        placement.setdefault(node, []).extend({name: {}} for name in names)
     path = directory.parent / "node-pinning.yaml"
     save(path, placement)
     return path
@@ -347,6 +352,8 @@ def main():
     run([sys.executable, REPO / "d2k8s/d2k8s.py", "--registry", args.registry,
          "--skip-build", "--daemon-services", daemon, *no_local, compose_path, manifests], env=build_env)
     prepare_manifests(manifests, suffix, args)
+    # Collector and Elasticsearch sizes follow the smallest node (unchanged on nodes with >= 8 cores, 16 GiB).
+    fit_placement.fit_manifests(manifests)
     pinning = one_per_node(manifests, suffix, args) if args.one_per_node else args.node_pinning
     if pinning:
         command = [sys.executable, REPO / "utils/pin_nodes.py", pinning, manifests]

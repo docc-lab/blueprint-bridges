@@ -124,8 +124,9 @@ PLACEMENT (stage [6]; written to examples/dsb_sn/node-pinning-<name>.yaml)
   --anti-affinity      No two traced services with a call edge share a node
                        Un-masks per-hop bridge overhead.
   --one-per-node       Every named service on its OWN node. Nodes AUTO-DETECTED
-                       from `kubectl get nodes` (tainted control-plane excluded);
-                       needs >= 14 schedulable nodes. Caches/DBs ride with their
+                       from `kubectl get nodes` (tainted control-plane excluded).
+                       With fewer than 14 nodes, services are spread as evenly as
+                       possible, calling services apart. Caches/DBs ride with their
                        service; near-idle userid+tracepressure share the CP node.
   --node-pinning FILE   Use a custom placement file (node hostnames and service names).
   --wait-timeout SEC    Total rollout readiness deadline (default: 600 seconds).
@@ -399,6 +400,8 @@ python3 "$REPO/d2k8s/d2k8s.py" \
 echo "=== [5] inject Jaeger/otelcol perf env ${GC:+(+gc=$GC)} ==="
 python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} \
   --reverse-truss "$REVERSE_TRUSS" --rt-leaf-reject "$RT_LEAF_REJECT" || die "perf-env injection failed"
+# Collector and Elasticsearch sizes follow the smallest node (unchanged on nodes with >= 8 cores, 16 GiB).
+python3 "$UTILS/fit_placement.py" manifests "$K8S" || die "sizing for this cluster failed"
 
 # 6. node pinning (d2k8s strips it -> must re-apply each regeneration) -----------
 #    If no pinning file exists for this build, generate the canonical rev2

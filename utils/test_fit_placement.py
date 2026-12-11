@@ -71,5 +71,32 @@ class FitPlacementTests(unittest.TestCase):
         self.assertEqual(fp.cluster_capacity(nodes, pods)['node-1'], 8000 - 350 - fp.COLLECTOR_CPU_M)
 
 
+
+class PerNodeSizeTests(unittest.TestCase):
+    def test_reference_sizes_on_large_nodes(self):
+        sizes = fp.per_node_sizes({'node-1': {'cpu': 39000, 'memory': 180 * fp.GI}})
+        self.assertEqual(sizes, (1000, 4 * fp.GI, 4 * fp.GI))
+
+    def test_small_nodes_shrink_collector_and_heap(self):
+        cpu, memory, heap = fp.per_node_sizes({'node-1': {'cpu': 7650, 'memory': int(11.5 * fp.GI)},
+                                               'node-2': {'cpu': 39000, 'memory': 180 * fp.GI}})
+        self.assertLess(cpu, 1000)
+        self.assertLess(memory, 4 * fp.GI)
+        self.assertLess(heap, 4 * fp.GI)
+        self.assertLessEqual(memory + heap, int(11.5 * fp.GI) // 2)
+
+    def test_manifests_unchanged_on_large_nodes(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'otelcol-x-ctr-daemonset.yaml'
+            path.write_text('kind: DaemonSet\nmetadata: {name: otelcol-x-ctr}\nspec: {template: {spec: '
+                            '{containers: [{name: c, resources: {requests: {cpu: "1", memory: 4Gi}}}]}}}\n')
+            before = path.read_text()
+            fp.fit_manifests(tmp, resources={'node-1': {'cpu': 39000, 'memory': 180 * fp.GI}},
+                             log=lambda message: None)
+            self.assertEqual(path.read_text(), before)
+
+
 if __name__ == '__main__':
     unittest.main()

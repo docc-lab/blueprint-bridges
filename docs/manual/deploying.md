@@ -35,6 +35,25 @@ in [`docs/experiments/2026-12-10-campaign-scripts`](../experiments/2026-12-10-ca
 which deploy that build's manifests and also pin the services' Go runtime (`GOGC=off`,
 `GOMEMLIMIT=1GiB`, `GOMAXPROCS=8`, no forced GC).
 
+## Any cluster size
+
+Both scripts size every deployment for the cluster they find, with no options to set. They read
+each schedulable node's allocatable CPU and memory from Kubernetes, then:
+
+* **Placement** (Social Network): the layouts are fitted to the real nodes; see [Placement](#placement).
+* **Collector**: the per-node DaemonSet keeps 1 CPU and 4 GiB (with `GOMEMLIMIT` at 80%) unless
+  the smallest node is too small. Then it gets an eighth of that node's CPU and a quarter of its memory.
+* **Elasticsearch**: its heap stays 4 GB unless the smallest node has too little memory. Then it
+  gets a sixth of it.
+* **`--one-per-node`**: with fewer nodes than services, services share nodes as evenly as
+  possible, with a warning, instead of refusing.
+
+On nodes with at least 8 free cores and 16 GiB, as on the reference CloudLab cluster, nothing
+changes, so results stay comparable. On smaller nodes the deployment fits and runs, but its latency
+is not comparable with the reference cluster. Hotel Reservation's services carry no CPU or memory
+requests or limits by default, so the scheduler places them wherever they fit; only the collector
+and Elasticsearch are sized.
+
 ## Before you start
 
 * The cluster is set up as described in [Setting up a cluster](cluster_setup.md), and the
@@ -180,7 +199,7 @@ kubectl delete -f examples/dsb_sn/build_<name>/k8s
 | **Placement** | | |
 | (none) | hot node | ComposePost and home timeline share a node ([Placement](#placement)) |
 | `--anti-affinity` | | No two services that call each other share a node |
-| `--one-per-node` | | Every service on its own node (needs 14 or more) |
+| `--one-per-node` | | Every service on its own node; shares nodes evenly when there are fewer than 14 |
 | `--node-pinning <file>` | generated | Your own placement file |
 | `--no-pin-requests` | off | Drop CPU/memory requests and limits; keep node selectors |
 | `--wrk2api-deploy` | DaemonSet | Run the HTTP frontend as one placeable Deployment (implied by the two layouts above) |
@@ -202,7 +221,7 @@ Each build pins its services to nodes. The placement is read from
 |---|---|---|
 | Hot node | (default) | ComposePost and the home timeline share one node, so that node's collector takes most of the tracing load; the other services are spread over the remaining nodes. For studies of load shedding. |
 | Anti-affinity | `--anti-affinity` | No two services that call each other share a node, so every traced call crosses the network. For overhead studies. |
-| One per node | `--one-per-node` | Every service on its own node, chosen from the schedulable nodes. Needs at least 14. |
+| One per node | `--one-per-node` | Every service on its own node, chosen from the schedulable nodes. With fewer than 14, services share nodes evenly, calling services kept apart. |
 
 **The placement adapts to your cluster automatically.** The layouts were written for a 10-node
 CloudLab c220g5 cluster: nodes `node-1` to `node-9` with 40 cores each, and up to 24 CPUs for one

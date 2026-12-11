@@ -13,8 +13,13 @@ The placement layouts in gen_node_pinning.py were written for a 10-node CloudLab
    proportions, and the layout's groups (a service with its caches and databases) are spread over
    the real nodes. With anti_affinity, services that call each other are not put on one node; when
    the cluster has too few nodes for that, the constraint is dropped with a warning.
+
+fit_manifests() does the same for the per-node pieces of any deployment (Social Network or Hotel):
+the collector DaemonSet's CPU and memory and its GOMEMLIMIT, and Elasticsearch's heap. They keep
+their reference values (1 CPU, 4 GiB, 4 GB heap) unless the smallest node is too small for them.
 """
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -51,8 +56,9 @@ def _cluster_service(pod):
     return any(o.get('kind') == 'DaemonSet' for o in owners) and not pod['metadata']['name'].startswith('otelcol-')
 
 
-def cluster_capacity(nodes=None, pods=None):
-    """{node name: CPU millicores available to the benchmark}, in node-name order, or None."""
+def node_resources(nodes=None, pods=None):
+    """{node name: {'cpu': millicores, 'memory': bytes}} left after cluster services, in node-name
+    order, for Ready, schedulable, untainted nodes; None if the cluster cannot be reached."""
     try:
         if nodes is None:
             nodes = json.loads(subprocess.run(['kubectl', 'get', 'nodes', '-o', 'json'], capture_output=True,
@@ -67,7 +73,9 @@ def cluster_capacity(nodes=None, pods=None):
         if pod['status'].get('phase') in ('Succeeded', 'Failed') or not _cluster_service(pod):
             continue
         node = pod['spec'].get('nodeName')
-        used[node] = used.get(node, 0) + deployment_checks.requests(pod['spec'])['cpu'] * 1000
+        demand = deployment_checks.requests(pod['spec'])
+        cpu, memory = used.get(node, (0, 0))
+        used[node] = (cpu + demand['cpu'] * 1000, memory + demand['memory'])
     capacity = {}
     for node in nodes:
         if node.get('spec', {}).get('unschedulable'):
@@ -77,13 +85,92 @@ def cluster_capacity(nodes=None, pods=None):
         if any(t.get('effect') in ('NoSchedule', 'NoExecute') for t in node['spec'].get('taints') or []):
             continue
         name = node['metadata']['labels'].get('kubernetes.io/hostname', node['metadata']['name'])
-        cpu = deployment_checks.quantity(node['status']['allocatable'].get('cpu', 0)) * 1000
-        capacity[name] = int(cpu - used.get(node['metadata']['name'], 0) - COLLECTOR_CPU_M)
+        allocatable = node['status']['allocatable']
+        cpu, memory = used.get(node['metadata']['name'], (0, 0))
+        capacity[name] = {
+            'cpu': int(deployment_checks.quantity(allocatable.get('cpu', 0)) * 1000 - cpu),
+            'memory': int(deployment_checks.quantity(allocatable.get('memory', 0)) - memory)}
 
     def key(n):
         m = re.search(r'(\d+)$', n)
         return (0, int(m.group(1)), n) if m else (1, 0, n)
     return dict(sorted(capacity.items(), key=lambda kv: key(kv[0])))
+
+
+def cluster_capacity(nodes=None, pods=None):
+    """{node name: CPU millicores available to benchmark services}, after cluster services and the
+    collector DaemonSet; None if the cluster cannot be reached."""
+    resources = node_resources(nodes, pods)
+    if resources is None:
+        return None
+    return {n: r['cpu'] - COLLECTOR_CPU_M for n, r in resources.items()}
+
+
+MI, GI = 1024 ** 2, 1024 ** 3
+COLLECTOR_REFERENCE = {'cpu': 1000, 'memory': 4 * GI}
+ES_HEAP_REFERENCE = 4 * GI
+
+
+def per_node_sizes(resources):
+    """Collector CPU (millicores) and memory, and Elasticsearch heap, for the smallest node.
+
+    On nodes with at least 8 cores and 16 GiB free these are the reference values."""
+    cpu = min(r['cpu'] for r in resources.values())
+    memory = min(r['memory'] for r in resources.values())
+    collector_cpu = min(COLLECTOR_REFERENCE['cpu'], max(200, cpu // 8 // 50 * 50))
+    collector_memory = min(COLLECTOR_REFERENCE['memory'], max(512 * MI, memory // 4 // (256 * MI) * 256 * MI))
+    heap = min(ES_HEAP_REFERENCE, max(512 * MI, memory // 6 // (256 * MI) * 256 * MI))
+    return collector_cpu, collector_memory, heap
+
+
+def _env(container, name, value):
+    env = container.setdefault('env', [])
+    for entry in env:
+        if entry.get('name') == name:
+            entry['value'] = value
+            entry.pop('valueFrom', None)
+            return
+    env.append({'name': name, 'value': value})
+
+
+def fit_manifests(directory, resources=None, log=print):
+    """Size the collector DaemonSet and Elasticsearch heap in generated manifests for this cluster."""
+    import yaml
+    if resources is None:
+        resources = node_resources()
+    if not resources:
+        log('cluster not reachable: collector and Elasticsearch sizes left as generated')
+        return None
+    collector_cpu, collector_memory, heap = per_node_sizes(resources)
+    reference = (collector_cpu, collector_memory, heap) == (
+        COLLECTOR_REFERENCE['cpu'], COLLECTOR_REFERENCE['memory'], ES_HEAP_REFERENCE)
+    if reference:
+        log('collector (1 CPU, 4 GiB) and Elasticsearch heap (4 GB) fit this cluster as generated')
+        return None
+    changed = []
+    for path in sorted(Path(directory).glob('*.yaml')):
+        doc = yaml.safe_load(path.read_text())
+        if not doc or doc.get('kind') not in deployment_checks.KINDS:
+            continue
+        name = doc['metadata']['name']
+        touched = False
+        for container in doc['spec']['template']['spec']['containers']:
+            if name.startswith('otelcol-'):
+                size = {'cpu': f'{collector_cpu}m', 'memory': f'{collector_memory // MI}Mi'}
+                container['resources'] = {'requests': dict(size), 'limits': dict(size)}
+                _env(container, 'GOMEMLIMIT', f'{collector_memory * 8 // 10 // MI}MiB')
+                touched = True
+            elif name.startswith('elasticsearch-') and any(
+                    e.get('name') == 'ES_JAVA_OPTS' for e in container.get('env', [])):
+                _env(container, 'ES_JAVA_OPTS', f'-Xms{heap // MI}m -Xmx{heap // MI}m')
+                touched = True
+        if touched:
+            path.write_text(yaml.safe_dump(doc, sort_keys=False))
+            changed.append(name)
+    note = (f'sized for the smallest node: collector {collector_cpu}m CPU / {collector_memory // MI} MiB, '
+            f'Elasticsearch heap {heap // MI} MB ({", ".join(changed) or "nothing to change"})')
+    log(note)
+    return note
 
 
 def _traced(group):
@@ -147,6 +234,10 @@ def fit(placement, anti_affinity=False, capacity=None, log=print):
 
 
 if __name__ == '__main__':
-    capacity = cluster_capacity()
-    json.dump(capacity, sys.stdout, indent=2)
-    print()
+    if sys.argv[1:2] == ['manifests'] and len(sys.argv) == 3:
+        fit_manifests(sys.argv[2])
+    elif len(sys.argv) == 1:
+        json.dump(node_resources(), sys.stdout, indent=2)
+        print()
+    else:
+        sys.exit('usage: fit_placement.py [manifests <k8s-dir>]')

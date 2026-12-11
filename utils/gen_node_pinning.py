@@ -153,7 +153,11 @@ def build_one_per_node():
         sys.exit("ERROR: --one-per-node needs a reachable kubectl (nodes are auto-detected)")
     need = 1 + len(ONE_PER_NODE_BACKENDS) + 2   # cp + 11 backends + wrk2api + jaeger
     if len(nodes) < need:
-        sys.exit(f"ERROR: --one-per-node needs >= {need} schedulable nodes, found {len(nodes)}: {nodes}")
+        # Too few nodes to isolate everything: lay the groups out on placeholder nodes and let
+        # fit_placement spread them over the real ones, keeping calling services apart.
+        print(f"WARNING: --one-per-node wants {need} schedulable nodes, found {len(nodes)}; "
+              "spreading services as evenly as possible instead", file=sys.stderr)
+        nodes = [f"slot-{i}" for i in range(need)]
     cp, workers = nodes[0], nodes[1:]
     placement = [(cp, [(s, c) for s, c in ONE_PER_NODE_CP])]
     for i, (svc, cpu, stores) in enumerate(ONE_PER_NODE_BACKENDS):
@@ -242,7 +246,7 @@ def main():
     fit_note = None
     if not as_written:
         try:
-            placement, fit_note = fit_placement.fit(layout, anti_affinity=anti)
+            placement, fit_note = fit_placement.fit(layout, anti_affinity=anti or one_per)
         except ValueError as error:
             sys.exit(f"ERROR: placement does not fit this cluster: {error}")
         print(f"placement: {fit_note}", file=sys.stderr)
