@@ -8,7 +8,8 @@
 #   2. Clone the sibling repos next to this repository:
 #        - docc-lab's opentelemetry-collector-contrib (branch retctx-reject-impl)
 #        - DeathStarBench (--recurse-submodules)
-#   3. Build DeathStarBench's wrk2 load generator, patched with utils/wrk2/pareto.patch
+#   3. Build DeathStarBench's wrk2 load generator, patched with utils/wrk2/pareto.patch and
+#      utils/wrk2/poisson-default.patch (Poisson arrivals unless -D fixed)
 #        (apt: build-essential libssl-dev libz-dev luarocks; luarocks install luasocket;
 #        make; install to /usr/local/bin/wrk)
 #   4. Toolchain via install_blueprint_deps.sh:
@@ -48,7 +49,7 @@ STAGES (all idempotent)
                                (--recurse-submodules), next to this repository.
                                Skipped per-repo if already cloned — a restored copy
                                with local changes is never touched.
-  3/9  build wrk2              DeathStarBench's load generator, patched for -D pareto -> /usr/local/bin/wrk
+  3/9  build wrk2              DeathStarBench's load generator, patched for -D pareto and a -D exp default -> /usr/local/bin/wrk
   4/9  toolchain               Go (go.dev tarball, PATH into ~/.bashrc + ~/.profile),
                                protobuf compiler+lib, protoc-gen-go(-grpc), kompose
   5/9  python venv             .venv in this repository, with utils/requirements.txt
@@ -146,6 +147,14 @@ if [ -d "$WRK2_DIR" ]; then
     echo "wrk2 pareto patch already applied"
   elif ! git -C "$BASE/DeathStarBench" apply "$WRK2_PATCH"; then
     warn "wrk2 pareto patch does not apply; building wrk2 without -D pareto"
+  fi
+  # Poisson arrivals (-D exp) by default; -D fixed restores wrk2's fixed interval.
+  # See utils/wrk2/README.md and docs/experiments/2026-12-10-socialnet-ssd-ramp.md.
+  POISSON_PATCH="$SCRIPT_DIR/wrk2/poisson-default.patch"
+  if git -C "$BASE/DeathStarBench" apply --reverse --check "$POISSON_PATCH" 2>/dev/null; then
+    echo "wrk2 Poisson-default patch already applied"
+  elif ! git -C "$BASE/DeathStarBench" apply "$POISSON_PATCH"; then
+    warn "wrk2 Poisson-default patch does not apply; wrk defaults to fixed intervals, pass -D exp"
   fi
   make -C "$WRK2_DIR"
   sudo cp "$WRK2_DIR/wrk" /usr/local/bin/wrk && sudo chmod +x /usr/local/bin/wrk

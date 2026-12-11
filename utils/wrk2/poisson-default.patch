@@ -1,0 +1,22 @@
+--- a/wrk2/src/wrk.c
++++ b/wrk2/src/wrk.c
+@@ -76,7 +76,7 @@
+     printf("Usage: wrk <options> <url>                                       \n"
+            "  Options:                                                       \n"
+            "    -c, --connections <N>  Connections to keep open              \n"
+-           "    -D, --dist        <S>  fixed, exp, zipf, pareto              \n"
++           "    -D, --dist        <S>  exp (default), fixed, zipf, pareto    \n"
+            "        --burst-alpha <F>  pareto: tail exponent (>1)  [1.5]    \n"
+            "        --burst-cap   <F>  pareto: max rate multiplier [10]     \n"
+            "        --burst-epoch <T>  pareto: epoch length        [1s]     \n"
+@@ -980,7 +980,9 @@
+     cfg->print_realtime_latency = false;
+     cfg->print_separate_histograms = false;
+     cfg->print_sent_requests = false;
+-    cfg->dist = 0;
++    // Poisson arrivals by default (exponential gaps per connection). The fixed
++    // interval phase-locks connections into rate-dependent bursts; -D fixed opts out.
++    cfg->dist = 1;
+     cfg->burst_alpha    = 1.5;
+     cfg->burst_cap      = 10.0;
+     cfg->burst_epoch_us = 1000000;

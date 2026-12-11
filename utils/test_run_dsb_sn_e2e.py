@@ -73,5 +73,42 @@ class WrkParsingTests(unittest.TestCase):
         self.assertIn('pod/otelcol_receiver_refused_spans/missing', resets)
 
 
+
+class ArrivalProcessTests(unittest.TestCase):
+    """run_wrk passes the arrival mode explicitly: Poisson by default, fixed on request."""
+
+    def argv(self, generator=None, env=None):
+        import os, tempfile
+        from pathlib import Path
+        from unittest import mock
+        import run_dsb_sn_e2e
+
+        class Stop(Exception):
+            pass
+        seen = {}
+
+        def popen(argv, **kwargs):
+            seen['argv'] = argv
+            raise Stop
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, env or {}, clear=False), \
+                mock.patch.object(run_dsb_sn_e2e.subprocess, 'Popen', popen):
+            if not env:
+                os.environ.pop('BLUEPRINT_WRK_DIST', None)
+            with self.assertRaises(Stop):
+                run_dsb_sn_e2e.run_wrk(Path(tmp), 100, 1, 1, connections=1, generator=generator)
+        argv = seen['argv']
+        return argv[argv.index('-D') + 1] if '-D' in argv else None
+
+    def test_default_is_poisson(self):
+        self.assertEqual(self.argv(), 'exp')
+
+    def test_environment_selects_fixed(self):
+        self.assertEqual(self.argv(env={'BLUEPRINT_WRK_DIST': 'fixed'}), 'fixed')
+
+    def test_explicit_generator_wins(self):
+        self.assertEqual(self.argv({'dist': 'fixed'}, env={'BLUEPRINT_WRK_DIST': 'exp'}), 'fixed')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -241,8 +241,10 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
     generator: optional plan['generator'] dict selecting a non-constant arrival process.
     Tomislav-RetCtx: {'binary': path, 'dist': 'pareto', 'burst_alpha': f, 'burst_cap': f,
     'burst_epoch': 'Ns'} appends `-D pareto --burst-*` and runs that binary; the seed is the
-    same RANDOM_SEED the Lua script gets, so the burst schedule is reproducible. None keeps
-    the historical fixed-interval argv exactly."""
+    same RANDOM_SEED the Lua script gets, so the burst schedule is reproducible.
+    None selects Poisson arrivals (`-D exp`), or BLUEPRINT_WRK_DIST (exp|fixed) if set; the
+    mode is always passed explicitly, so an unpatched wrk binary cannot silently fall back to
+    the fixed interval. {'dist': 'fixed'} reproduces pre-December runs."""
     directory.mkdir(parents=True, exist_ok=True)
     # Tomislav-RetCtx: the 5k schedule needs 1,250 connections plus worker/Lua
     # descriptors. The login shell's 1,024 soft limit fails during initialization.
@@ -266,7 +268,9 @@ def run_wrk(directory, rate, seconds, seed, connections=None, generator=None, ap
                  '--burst-cap', str(generator['burst_cap']),
                  '--burst-epoch', str(generator['burst_epoch']),
                  '--burst-seed', str(seed)]
-    elif generator:
+    else:
+        if generator is None:
+            generator = {'dist': os.environ.get('BLUEPRINT_WRK_DIST', 'exp')}
         # 'exp': exponential inter-send gaps per connection, so the aggregate offered
         # load is Poisson. The default fixed interval phase-locks connections into
         # rate-dependent bursts (docs/experiments/2026-12-10 ramp notes).

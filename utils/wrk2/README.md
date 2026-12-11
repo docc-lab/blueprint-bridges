@@ -29,6 +29,28 @@ git -C ../DeathStarBench apply "$PWD/utils/wrk2/pareto.patch"
 make -C ../DeathStarBench/wrk2
 ```
 
+## Default arrival process: Poisson
+
+`poisson-default.patch`, applied after `pareto.patch`, changes wrk2's default from `-D fixed` to
+`-D exp`. With `-D exp`, each connection waits an exponentially distributed gap between sends, so
+the aggregate arrivals are Poisson.
+
+The fixed interval gives every connection a rigid timetable. Connection start offsets are bunched
+about 1 ms apart, so requests leave in clumps of about 20, and how the clumps line up changes with
+`-R`. On the December 2026 cluster this made the Social Network's median latency follow the
+clump alignment rather than the load (16–24 ms vs. 6 ms with Poisson; see
+`docs/experiments/2026-12-10-socialnet-ssd-ramp.md`).
+
+Pass `-D fixed` to get the old behaviour. `run_wrk` (`utils/run_dsb_sn_e2e.py`) always passes the
+mode explicitly: `exp` by default, or `BLUEPRINT_WRK_DIST=fixed`. A machine with an unpatched
+binary therefore still gets the intended schedule. `utils/setup_environment.sh` applies both
+patches. By hand:
+
+```
+git -C ../DeathStarBench apply "$PWD/utils/wrk2/poisson-default.patch"
+make -C ../DeathStarBench/wrk2 && sudo cp ../DeathStarBench/wrk2/wrk /usr/local/bin/wrk
+```
+
 ## Optional connection-start spacing experiment
 
 This DeathStarBench fork starts a thread's connections 1 ms apart. Each connection
