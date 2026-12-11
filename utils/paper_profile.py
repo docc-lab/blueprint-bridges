@@ -10,7 +10,8 @@ docs/experiments/2026-12-10-campaign-scripts deploy for each load point:
   with leaf rejection (BUILD_OPTIONS);
 * manifests (`apply`): the services' Go runtime pinned (SERVICE_ENV), Jaeger and Elasticsearch
   tuned as the real-work trace store, no collector on the node that holds Jaeger and
-  Elasticsearch, Recreate updates, and no tracepressure service;
+  Elasticsearch, Recreate updates, and no tracepressure service. Without tracing (nt) the
+  collector, Jaeger and Elasticsearch are not deployed at all, as in the campaign;
 * after rollout (`configure_redis`): RDB snapshots off on the three state caches.
 
 The placement and sizes are those of the reference cluster (ten CloudLab c220g5 nodes) and are not
@@ -20,7 +21,7 @@ seeding, settle, prefill, warmup, measurement) is the controllers' and is not pa
 
 Usage:
   paper_profile.py options <spec>              print the build options for a spec
-  paper_profile.py apply <k8s-dir> <pinning>   apply the manifest settings
+  paper_profile.py apply <k8s-dir> <pinning> <spec>   apply the manifest settings
   paper_profile.py redis <variant>             turn snapshots off in the running caches
 """
 import re
@@ -60,15 +61,17 @@ def _env(container, values):
     container['env'] = list(env.values())
 
 
-def apply(directory, pinning):
+def apply(directory, pinning, spec):
     directory = Path(directory)
+    excluded_prefixes = ('tracepressure-',) + (
+        ('otelcol-', 'jaeger-', 'elasticsearch-') if kind(spec) == 'nt' else ())
     placement = yaml.safe_load(Path(pinning).read_text())
     backend = {'jaeger', 'elasticsearch'}
     trace_nodes = sorted(node for node, services in placement.items()
                          if any(next(iter(s)).split('-')[0] in backend for s in services))
     service_nodes = sorted(node for node in placement if node not in trace_nodes)
     excluded = directory.parent / 'k8s-excluded'
-    for path in sorted(directory.glob('tracepressure-*.yaml')):
+    for path in sorted(p for p in directory.glob('*.yaml') if p.name.startswith(excluded_prefixes)):
         # Not deployed in the campaign. Moved aside, not deleted, so the build stays inspectable.
         excluded.mkdir(exist_ok=True)
         shutil.move(str(path), excluded / path.name)
@@ -111,8 +114,8 @@ def configure_redis(variant, namespace='default'):
 def main(argv):
     if len(argv) == 2 and argv[0] == 'options':
         print(' '.join(build_options(argv[1])))
-    elif len(argv) == 3 and argv[0] == 'apply':
-        apply(argv[1], argv[2])
+    elif len(argv) == 4 and argv[0] == 'apply':
+        apply(argv[1], argv[2], argv[3])
     elif len(argv) == 2 and argv[0] == 'redis':
         configure_redis(argv[1])
     else:

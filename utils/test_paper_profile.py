@@ -33,7 +33,7 @@ class PaperProfileTests(unittest.TestCase):
             write('tracepressure-service-x-ctr', 'Deployment')
             pinning = Path(tmp) / 'pin.yaml'
             pinning.write_text(yaml.safe_dump({'node-1': [{'text-service-x-ctr': {}}], 'node-2': [{'jaeger-x-ctr': {}}]}))
-            paper_profile.apply(k8s, pinning)
+            paper_profile.apply(k8s, pinning, 'docker_pb_es_bd')
             service = yaml.safe_load((k8s / 'text-service-x-ctr.yaml').read_text())
             env = {e['name']: e['value'] for e in service['spec']['template']['spec']['containers'][0]['env']}
             self.assertEqual(env['GOGC'], 'off')

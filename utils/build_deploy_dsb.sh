@@ -455,7 +455,7 @@ fi
 echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip requests)} ==="
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"
 if [ "$PAPER" = 1 ]; then
-  python3 "$UTILS/paper_profile.py" apply "$K8S" "$NODEPIN" || die "--paper manifest settings failed"
+  python3 "$UTILS/paper_profile.py" apply "$K8S" "$NODEPIN" "$SPEC" || die "--paper manifest settings failed"
 fi
 
 python3 "$UTILS/deployment_checks.py" prepare "$K8S" || die "readiness probe preparation failed"
