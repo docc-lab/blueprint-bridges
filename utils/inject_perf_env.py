@@ -96,6 +96,23 @@ def patch(path, env_map, res=None, only_if_present=False):
     return touched
 
 
+def drop_env(path, names):
+    docs = load_all(path)
+    touched = False
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        for c in containers(doc):
+            env = c.get("env") or []
+            kept = [e for e in env if not (isinstance(e, dict) and e.get("name") in names)]
+            if len(kept) != len(env):
+                c["env"] = kept
+                touched = True
+    if touched:
+        dump_all(path, docs)
+    return touched
+
+
 def find_workload(k8s, name):
     for p in glob.glob(os.path.join(k8s, "*.yaml")):
         b = os.path.basename(p)
@@ -147,18 +164,20 @@ def main():
     # Baked into every app-service so --apply brings pods up at the ratio via
     # clean Recreate (avoids the kubectl-set-env rolling-update surge on pinned
     # full nodes). Unset/>=1 => AlwaysSample (default); trace.go reads this env.
-    # Upward trusses. Stamped on and off, so a setting inherited from elsewhere cannot change only
-    # part of the application. RT_SAMPLE only sets how often a checkpoint is logged (1 in N).
+    # Upward trusses. The services enable them only on REVERSE_TRUSS=on, so "off" removes every RT
+    # setting a manifest might carry (the result then equals a build that never had them).
+    # RT_SAMPLE only sets how often a checkpoint is logged (1 in N).
     if "--reverse-truss" in sys.argv:
         rt = sys.argv[sys.argv.index("--reverse-truss") + 1]
         if rt not in ("on", "off"):
             sys.exit("--reverse-truss must be on or off")
         leaf = sys.argv[sys.argv.index("--rt-leaf-reject") + 1] if "--rt-leaf-reject" in sys.argv else "0"
-        env = {"REVERSE_TRUSS": rt, "RT_ROOT": "off"}
         if rt == "on":
-            env.update(RT_LEAF_REJECT=leaf, RT_SAMPLE="10000")
-        n = sum(1 for p in app_deployments(k8s) if patch(p, env))
-        print(f"reverse_truss[{rt}{', leaf_reject=' + leaf if rt == 'on' else ''}]: patched {n} app-service deployments")
+            env = {"REVERSE_TRUSS": "on", "RT_ROOT": "off", "RT_LEAF_REJECT": leaf, "RT_SAMPLE": "10000"}
+            n = sum(1 for p in app_deployments(k8s) if patch(p, env))
+        else:
+            n = sum(1 for p in app_deployments(k8s) if drop_env(p, ("REVERSE_TRUSS", "RT_ROOT", "RT_LEAF_REJECT", "RT_SAMPLE")))
+        print(f"reverse_truss[{rt}{', leaf_reject=' + leaf if rt == 'on' else ''}]: {n} app-service deployments changed")
 
     sr = os.environ.get("OTEL_SAMPLE_RATIO")
     if sr:

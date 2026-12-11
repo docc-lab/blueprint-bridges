@@ -21,19 +21,39 @@ from the repository root with `.venv` active.
 | Goal | Command |
 |---|---|
 | First deployment: check that everything works | `utils/build_deploy_dsb.sh -s docker_pb_es -n pb --cpd 2 --build-collector --apply --seed` |
-| Measure tracing overhead, as in the December 2026 sweeps (one variant at a time: `nt`, `v`, `pb`, `cgpb`, `sb`) | `utils/build_deploy_dsb.sh -s docker_pb_es_bd -n pb --gc natural --collector passthrough --anti-affinity --wrk2api-deploy --cpd-min 2 --cpd-max 6 --reverse-policy inverse_depth --reverse-truss --rt-leaf-reject 1 --apply --seed` |
-| The same for vanilla or no tracing (no checkpoint or reverse-truss options) | `utils/build_deploy_dsb.sh -s docker_v_es_bd -n v --gc natural --collector passthrough --anti-affinity --wrk2api-deploy --apply --seed` |
+| Deploy exactly what the paper (December 2026 arXiv campaign) measured, for `nt`, `v`, `pb`, `cgpb` or `sb` | `utils/build_deploy_dsb.sh -s docker_pb_es_bd -n pb --paper --apply --seed` ([details](#the-paper-configuration)) |
 | Study load shedding (the priority processor sheds under memory pressure; tune it with `--soft`, `--hard`, `--cp-safety`) | `utils/build_deploy_dsb.sh -s docker_cgpb_es -n shed --cpd 6 --apply --seed` |
 | Generate manifests only, no images, no cluster changes | add `--skip-build` and leave out `--apply` |
 | Redeploy an earlier build without rebuilding images | `IMAGE_TAG=<tag> utils/build_deploy_dsb.sh ... --skip-build --apply --seed` |
 | Testbed without SSDs | run `utils/setup_environment.sh --storage off` once; see [HDD-only testbeds](cluster_setup.md#hdd-only-testbeds) |
 | Hotel Reservation | `utils/build_deploy_hotel.sh -s docker_cgpb_es --cpd 3 --build-collector --apply --nodeport` |
 
-The overhead line reproduces the December sweeps' build. The sweeps themselves (a fresh deployment
-per load point, seeding, prefill, warmup, measurement and stop rules) are driven by the controllers
-in [`docs/experiments/2026-12-10-campaign-scripts`](../experiments/2026-12-10-campaign-scripts),
-which deploy that build's manifests and also pin the services' Go runtime (`GOGC=off`,
-`GOMEMLIMIT=1GiB`, `GOMAXPROCS=8`, no forced GC).
+### The paper configuration
+
+`--paper` builds and deploys the Social Network exactly as the December 2026 campaign measured it
+for the arXiv paper. It takes the spec's tracing kind (`docker_<nt|v|pb|cgpb|sb>_es_bd`) and sets
+everything else:
+
+| | Setting |
+|---|---|
+| Application | upstream-matching Social Network (`_es_bd`), Jaeger with Elasticsearch |
+| Placement | anti-affinity, as written for the reference cluster; frontend as a Deployment |
+| Collector | passthrough; not on the node that holds Jaeger and Elasticsearch |
+| Bridges (`pb`, `cgpb`, `sb`) | checkpoint distance drawn from 2–6, `inverse_depth` reverse routing, reverse trusses on, leaf rejection 1 |
+| Services | `GOGC=off`, `GOMEMLIMIT=1GiB`, `GOMAXPROCS=8`, 8 CPUs each |
+| Trace store | Jaeger 24 CPUs with bulk-indexing settings, Elasticsearch 8 CPUs and a 4 GB heap |
+| Redis | RDB snapshots off on the three state caches, set after rollout |
+| Storage, NUMA | verified SSD storage; Redis on one NUMA node |
+
+It refuses options it sets (such as `--cpd` or `--gc`) and `storage off`. It is not fitted to other
+clusters: where the reference sizes do not fit, the preflight stops, because anything else would not
+be the paper's configuration. The settings live in
+[`utils/paper_profile.py`](../../utils/paper_profile.py). Applied to the pb build, they produce
+manifests identical to the campaign's, apart from namespace, labels, image digests and NodePort.
+
+A deployment is not a measurement: the sweeps (a fresh deployment per load point, seeding, settle,
+prefill, warmup, measurement and stop rules) are driven by the controllers in
+[`docs/experiments/2026-12-10-campaign-scripts`](../experiments/2026-12-10-campaign-scripts).
 
 ## Any cluster size
 
@@ -139,8 +159,9 @@ use `--noseed` with them, which only exposes the NodePort.
 the collector's configuration, which the span processors read when they start.
 
 **Turn on upward (reverse) trusses.** For the bridge specs, `--reverse-truss` makes responses carry
-trusses back up the call path: it sets `REVERSE_TRUSS=on` in every application service (and
-`REVERSE_TRUSS=off` without it, so a stray setting cannot enable it in only some services).
+trusses back up the call path: it sets `REVERSE_TRUSS=on` in every application service. Without
+it, any reverse-truss setting is removed from the services, so a stray one cannot enable them in
+only some of them.
 `--rt-leaf-reject <p>` sets the probability that a leaf span which was not scheduled as a checkpoint
 declines to become one (default 0; the December sweeps use 1). Where reverse checkpoints go is
 decided by the collector: `--reverse-policy` (`ttl`, the default, `probability`, `inverse_depth` or
@@ -182,6 +203,7 @@ kubectl delete -f examples/dsb_sn/build_<name>/k8s
 |---|---|---|
 | `-s <spec>` | required | Wiring spec: application variant and tracing ([choosing the variant](#choosing-the-application-variant)) |
 | `-n <name>` | required | Build name; output in `examples/dsb_sn/build_<name>/`, replaced on rebuild |
+| `--paper` | off | The paper's configuration exactly ([details](#the-paper-configuration)); refuses options it sets |
 | `--extra <suffix>` | none | Appended to resource and image names, so builds with different settings keep separate images |
 | **Tracing** | | |
 | `--cpd <N>` | spec default | Fixed checkpoint distance in hops |

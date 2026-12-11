@@ -80,6 +80,14 @@ REQUIRED
   -n <name>            Build dir name -> examples/dsb_sn/build_<name>/
 
 BUILD OPTIONS
+  --paper              The December 2026 (arXiv) campaign's settings, exactly: spec
+                       docker_<nt|v|pb|cgpb|sb>_es_bd; passthrough collector; anti-
+                       affinity placement as written (not fitted); natural GC
+                       build; for bridges cpd 2-6, inverse_depth, reverse trusses,
+                       leaf rejection 1; services GOGC=off GOMEMLIMIT=1GiB
+                       GOMAXPROCS=8; real-work Jaeger/ES tuning; no collector on
+                       the trace-store node; Redis snapshots off. Refuses options
+                       it sets. See utils/paper_profile.py.
   --cpd <N>            Checkpoint distance, baked into the otelcol image config.
   --cpd-min <N>        Random distance minimum (inclusive; PB/CGPB/SB).
   --cpd-max <N>        Random distance maximum (inclusive; requires --cpd-min).
@@ -92,7 +100,7 @@ BUILD OPTIONS
                        turns upward trusses on in the services.
   --reverse-truss      Enable upward trusses (PB/CGPB/SB): stamps REVERSE_TRUSS=on,
                        RT_ROOT=off and RT_SAMPLE=10000 on every application
-                       service. Without it, REVERSE_TRUSS=off is stamped.
+                       service. Without it, any RT setting is removed (off).
   --rt-leaf-reject <p> Probability in [0,1] of rejecting an unscheduled leaf
                        checkpoint (RT_LEAF_REJECT, default 0); needs --reverse-truss.
   --gc natural|forced  App-pod GC: natural = GOGC=100 + interval off;
@@ -203,6 +211,27 @@ if ! docker info >/dev/null 2>&1; then
   fi
 fi
 
+# --paper: the December 2026 (arXiv) campaign's settings (utils/paper_profile.py). Its build options are
+# appended here, so they come from one place; options it sets may not also be given by hand.
+PAPER=0
+for a in "$@"; do [ "$a" = --paper ] && PAPER=1; done
+if [ "$PAPER" = 1 ]; then
+  ARGS=(); PSPEC=""; prev=""
+  for a in "$@"; do
+    [ "$prev" = -s ] && PSPEC=$a
+    case "$a" in
+      --paper) ;;
+      --gc|--collector|--anti-affinity|--one-per-node|--wrk2api-deploy|--node-pinning|--no-pin-requests|--cpd|--cpd-min|--cpd-max|--reverse-policy|--reverse-probability|--reverse-truss|--rt-leaf-reject|--soft|--hard|--cp-safety)
+        die "--paper sets the placement, collector, GC and tracing options itself; drop $a" ;;
+      *) ARGS+=("$a") ;;
+    esac
+    prev=$a
+  done
+  POPTS=$(python3 "$UTILS/paper_profile.py" options "$PSPEC") || die "--paper: unsupported spec"
+  # shellcheck disable=SC2206
+  set -- "${ARGS[@]}" $POPTS
+  echo "=== --paper: December 2026 campaign settings: $POPTS (+ pinned Go runtime, trace-store tuning, Redis snapshots off) ==="
+fi
 while [ $# -gt 0 ]; do
   case "$1" in
     -s) SPEC=$2; shift 2;;
@@ -240,6 +269,7 @@ done
 [[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "build name may contain only letters, digits, underscores and hyphens"
 [[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout must be positive seconds"
 [[ "$STORAGE" = ssd || "$STORAGE" = off ]] || die "--storage must be ssd or off"
+[ "$PAPER" = 1 ] && [ "$STORAGE" != ssd ] && die "--paper uses verified SSD storage; it cannot be combined with storage off"
 [ "$STORAGE" = off ] && echo "NOTE: storage off: databases use the images' default (possibly spinning) disks; latency is not comparable with SSD runs."
 [ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
 python3 -c 'import sys; p=float(sys.argv[1]); assert 0 <= p <= 1' "$RT_LEAF_REJECT" 2>/dev/null || die "--rt-leaf-reject must be a number in [0,1]"
@@ -401,7 +431,11 @@ echo "=== [5] inject Jaeger/otelcol perf env ${GC:+(+gc=$GC)} ==="
 python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} \
   --reverse-truss "$REVERSE_TRUSS" --rt-leaf-reject "$RT_LEAF_REJECT" || die "perf-env injection failed"
 # Collector and Elasticsearch sizes follow the smallest node (unchanged on nodes with >= 8 cores, 16 GiB).
-python3 "$UTILS/fit_placement.py" manifests "$K8S" || die "sizing for this cluster failed"
+if [ "$PAPER" = 1 ]; then
+  echo "   --paper: collector and Elasticsearch keep the reference sizes (not fitted to this cluster)"
+else
+  python3 "$UTILS/fit_placement.py" manifests "$K8S" || die "sizing for this cluster failed"
+fi
 
 # 6. node pinning (d2k8s strips it -> must re-apply each regeneration) -----------
 #    If no pinning file exists for this build, generate the canonical rev2
@@ -415,10 +449,14 @@ AAFLAG=""; [ "$ANTI" = 1 ] && AAFLAG="--anti-affinity"    # no co-located traced
 if [ -z "$USER_NODEPIN" ]; then
   # Generated placement, fitted to this cluster; an unedited earlier file is refreshed, a hand-edited one kept.
   echo "=== [6] placement (${AAFLAG:-canonical}) for '$VARIANT'${NOREQ:+ (placement-only)} -> $NODEPIN ==="
-  python3 "$UTILS/gen_node_pinning.py" "$VARIANT" "$NODEPIN" $NOREQ $AAFLAG --refresh || die "pinning generation failed"
+  ASWRITTEN=""; [ "$PAPER" = 1 ] && ASWRITTEN="--as-written"   # the paper's placement, never refitted
+  python3 "$UTILS/gen_node_pinning.py" "$VARIANT" "$NODEPIN" $NOREQ $AAFLAG --refresh $ASWRITTEN || die "pinning generation failed"
 fi
 echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip requests)} ==="
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"
+if [ "$PAPER" = 1 ]; then
+  python3 "$UTILS/paper_profile.py" apply "$K8S" "$NODEPIN" || die "--paper manifest settings failed"
+fi
 
 python3 "$UTILS/deployment_checks.py" prepare "$K8S" || die "readiness probe preparation failed"
 python3 "$UTILS/benchmark_storage.py" prepare "$K8S" --mode "$STORAGE" || die "SSD manifest preparation failed"
@@ -478,6 +516,9 @@ python3 "$UTILS/deployment_checks.py" wait "$K8S" --timeout "$WAIT_TIMEOUT" \
   || die "deployment did not become ready; seeding aborted"
 python3 "$UTILS/benchmark_storage.py" verify "$K8S" --evidence "$BUILD/storage-verification.json" \
   || die "SSD startup verification failed; seeding aborted"
+if [ "$PAPER" = 1 ]; then
+  python3 "$UTILS/paper_profile.py" redis "$VARIANT" || die "--paper: turning Redis snapshots off failed"
+fi
 
 # 8. NodePort-patch wrk2api (always, for --seed or --noseed), then init_social_graph
 #    ONLY for --seed. --noseed exists for zero-work variants that have no DBs to
