@@ -12,6 +12,8 @@
 examples/**/build_*/
 examples/dsb_sn/node-pinning-*.yaml
 __pycache__/
+# Cluster storage choice saved by utils/setup_environment.sh --storage
+/.blueprint-storage
 *.pyc
 
 # Editor settings

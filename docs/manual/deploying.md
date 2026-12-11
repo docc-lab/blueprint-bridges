@@ -207,9 +207,11 @@ The free-space check is a startup floor, not a capacity reservation or quota.
 Size the selected filesystem for the planned database and trace growth and prune
 between campaigns. To raise the floor, set `BLUEPRINT_SSD_MIN_FREE_GIB=20`.
 
-For an intentional comparison or externally managed storage, explicitly use
-`--storage off` on either build script, or
-`BLUEPRINT_BENCHMARK_STORAGE=off` on a campaign runner. This preserves existing
+For an HDD-only testbed, an intentional comparison or externally managed storage,
+use `--storage off` on either build script, or `BLUEPRINT_BENCHMARK_STORAGE=off`
+on a campaign runner. `utils/setup_environment.sh --storage off` makes `off` the
+saved default for the checkout (see
+[HDD-only testbeds](cluster_setup.md#hdd-only-testbeds)). This preserves existing
 external mounts or the image's default storage and records `image-default` on
 the pod template; it provides **no SSD verification**. `--skip-build` without
 `--apply` can generate SSD manifests offline; run

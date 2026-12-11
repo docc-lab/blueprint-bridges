@@ -26,10 +26,29 @@ STORES = {27017: ('mongodb', [('data', '/data/db'), ('config', '/data/configdb')
           9200: ('elasticsearch', [('data', '/usr/share/elasticsearch/data')])}
 
 
+# `utils/setup_environment.sh --storage off|ssd` saves the cluster's choice here (gitignored), so
+# HDD-only testbeds opt out once instead of on every command.
+SAVED_POLICY = Path(__file__).resolve().parent.parent / '.blueprint-storage'
+OPT_OUT = ("No SSD is required to run, only to measure representative latency. To use spinning "
+           "disks anyway (e.g. Emulab d710), run 'utils/setup_environment.sh --storage off' once, "
+           "or pass '--storage off' to a single build; databases then use the images' default "
+           "storage and latency includes disk stalls. See docs/manual/cluster_setup.md "
+           "(HDD-only testbeds).")
+
+
+def saved_policy():
+    try:
+        return SAVED_POLICY.read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
 def policy(value=None):
-    mode = value or os.environ.get('BLUEPRINT_BENCHMARK_STORAGE', 'ssd')
+    """Explicit value, then BLUEPRINT_BENCHMARK_STORAGE, then the saved setup choice, then ssd."""
+    mode = value or os.environ.get('BLUEPRINT_BENCHMARK_STORAGE') or saved_policy() or 'ssd'
     if mode not in ('ssd', 'off'):
-        raise ValueError('BLUEPRINT_BENCHMARK_STORAGE must be ssd or off')
+        raise ValueError(f'storage mode must be ssd or off, not {mode!r} '
+                         f'(--storage, BLUEPRINT_BENCHMARK_STORAGE or {SAVED_POLICY})')
     return mode
 
 
@@ -180,7 +199,8 @@ def preflight_documents(documents, evidence=None):
         Path(evidence).write_text(json.dumps(results, indent=2) + '\n')
     for name, names in eligible_names.items():
         if not any('error' not in results[n] for n in names):
-            raise ValueError(f'{name}: no verified SSD node: ' + '; '.join(results[n]['error'] for n in names))
+            raise ValueError(f'{name}: no verified SSD node: ' + '; '.join(results[n]['error'] for n in names)
+                             + '\n' + OPT_OUT)
     failures = {n: r['error'] for n, r in results.items() if 'error' in r}
     if failures:
         print('Excluded nodes without verified SSD storage: ' + json.dumps(failures), flush=True)
@@ -269,7 +289,7 @@ def main():
         args.evidence.write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
     if args.action == 'configure' and any('error' in r for r in result.values()):
-        raise ValueError('some nodes lack verified SSD storage; see the node-specific errors above')
+        raise ValueError('some nodes lack verified SSD storage; see the node-specific errors above.\n' + OPT_OUT)
 
 
 if __name__ == '__main__':

@@ -67,7 +67,7 @@ The script is idempotent: running it again skips what is already done and re-app
 |---|---|
 | 1 | Installs `git`, `curl`, `ca-certificates`, `python3-venv` and `python3-pip`. |
 | 2 | Clones the bridges' collector ([docc-lab/opentelemetry-collector-contrib](https://github.com/docc-lab/opentelemetry-collector-contrib), branch `retctx-reject-impl`) and [DeathStarBench](https://github.com/delimitrou/DeathStarBench) with its submodules, next to this repository. An existing clone is left as it is. |
-| 3 | Builds DeathStarBench's load generator, wrk2, with the bursty-rate patch (`utils/wrk2/pareto.patch`), and installs it as `/usr/local/bin/wrk`. |
+| 3 | Builds DeathStarBench's load generator, wrk2, with the bursty-rate patch (`utils/wrk2/pareto.patch`) and the Poisson-default patch (`utils/wrk2/poisson-default.patch`, making `-D exp` the default), and installs it as `/usr/local/bin/wrk`. |
 | 4 | Runs [`install_blueprint_deps.sh`](../../utils/install_blueprint_deps.sh): a supported Go installation (reused when present, otherwise installed in `/usr/local/go`), `protoc`, pinned `protoc-gen-go`, `protoc-gen-go-grpc` and `goimports`, and the latest kompose. Pinned code-generation tools are built with Go 1.23.6, downloaded automatically when needed. |
 | 5 | Creates `.venv` using `utils/requirements.txt`: PyYAML, aiohttp, psutil, NumPy, matplotlib, and Pillow; checks dependency consistency. |
 | 6 | Adds you to the `docker` group. |
@@ -158,8 +158,26 @@ python utils/benchmark_storage.py configure
 
 These commands need worker SSH and passwordless `sudo`; failures identify the
 node and the backing-media or free-space problem. On a cluster with an external
-storage policy, explicitly export `BLUEPRINT_BENCHMARK_STORAGE=off` and provide
-the database mounts yourself. This bypasses the SSD guarantee.
+storage policy, use `--storage off` (below) and provide the database mounts
+yourself. This bypasses the SSD guarantee.
+
+### HDD-only testbeds
+
+Some testbeds have no SSDs at all, e.g. Emulab d710 nodes (spinning SAS disks;
+`lsblk -o NAME,ROTA,TRAN,MODEL` shows `ROTA=1`). There, stage 9 stops with
+"no verified SSD storage". Run setup once with:
+
+```sh
+utils/setup_environment.sh --storage off
+```
+
+This skips the SSD step and saves the choice in `.blueprint-storage` (gitignored),
+so `build_deploy_dsb.sh` and `build_deploy_hotel` use `off` without any further
+flags. Databases then use the images' default storage, i.e. the spinning disks.
+Everything builds, deploys and traces normally, but latency includes disk stalls
+and is not comparable with SSD-backed results. `--storage ssd` restores the
+default. A `--storage` flag on a build, or `BLUEPRINT_BENCHMARK_STORAGE`, still
+overrides the saved choice for one command.
 
 For comparable performance results, record and keep database media consistent
 across workers and trials. Keep diagnostic packet writes off the database's

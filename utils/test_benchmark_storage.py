@@ -174,5 +174,42 @@ class RunnerOrdering(unittest.TestCase):
                     teardown.assert_not_called()
 
 
+
+class StoragePolicyTests(unittest.TestCase):
+    """Explicit value, then the environment, then the choice saved by setup, then ssd."""
+
+    def setUp(self):
+        import benchmark_storage
+        self.module = benchmark_storage
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = Path(self.tmp.name) / '.blueprint-storage'
+        patcher = patch.object(benchmark_storage, 'SAVED_POLICY', self.saved)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+        env = patch.dict(os.environ, {}, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop('BLUEPRINT_BENCHMARK_STORAGE', None)
+
+    def test_default_is_ssd(self):
+        self.assertEqual(self.module.policy(), 'ssd')
+
+    def test_saved_choice_applies(self):
+        self.saved.write_text('off\n')
+        self.assertEqual(self.module.policy(), 'off')
+
+    def test_environment_and_explicit_override_saved(self):
+        self.saved.write_text('off\n')
+        os.environ['BLUEPRINT_BENCHMARK_STORAGE'] = 'ssd'
+        self.assertEqual(self.module.policy(), 'ssd')
+        self.assertEqual(self.module.policy('off'), 'off')
+
+    def test_invalid_saved_choice_is_rejected(self):
+        self.saved.write_text('hdd\n')
+        with self.assertRaises(ValueError):
+            self.module.policy()
+
+
 if __name__ == '__main__':
     unittest.main()

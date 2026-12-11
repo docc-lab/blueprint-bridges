@@ -247,8 +247,10 @@ def parser():
                    default=Path(os.environ.get("BLUEPRINT_COLLECTOR_SRC", REPO.parent / "opentelemetry-collector-contrib")))
     p.add_argument("--collector-toolchain", default="auto", help="Collector Go toolchain (auto uses installed Go or the module minimum)")
     p.add_argument("--skip-build", action="store_true", help="Generate Compose and Kubernetes manifests without building/pushing images")
-    p.add_argument("--storage", choices=('ssd', 'off'), default=os.environ.get('BLUEPRINT_BENCHMARK_STORAGE', 'ssd'),
-                   help="Database/Redis/trace storage: verified SSD by default; off retains image defaults (env: BLUEPRINT_BENCHMARK_STORAGE)")
+    p.add_argument("--storage", choices=('ssd', 'off'), default=None,
+                   help="Database/Redis/trace storage: verified SSD by default; off retains image defaults. "
+                        "Default: BLUEPRINT_BENCHMARK_STORAGE, else the choice saved by "
+                        "'setup_environment.sh --storage', else ssd")
     p.add_argument("--frontend-deploy", action="store_true", help="Use one frontend Deployment instead of a DaemonSet")
     placement = p.add_mutually_exclusive_group()
     placement.add_argument("--node-pinning", type=Path, help="Node-pinning YAML, in the same format as social network")

@@ -45,7 +45,9 @@ SEED_DIR=$DSB/scripts                     # the seeder reads datasets/ relative 
 SEED_PY=$DSB/scripts/init_social_graph.py
 
 NODEPIN=""; WAIT_TIMEOUT=600
-STORAGE=${BLUEPRINT_BENCHMARK_STORAGE:-ssd}
+# Storage default: env, else the choice saved by 'setup_environment.sh --storage', else ssd.
+STORAGE=${BLUEPRINT_BENCHMARK_STORAGE:-$(cat "$REPO/.blueprint-storage" 2>/dev/null || true)}
+STORAGE=${STORAGE:-ssd}
 SPEC=""; NAME=""; CPD=""; GC=""; EXTRA=""; COLLECTOR=""
 CPD_MIN=""; CPD_MAX=""
 REVERSE_POLICY=""; REVERSE_PROBABILITY=""
@@ -146,7 +148,8 @@ ENVIRONMENT
   IMAGE_TAG                tag of the application images (default: a new timestamp, v<date>-<time>)
   BLUEPRINT_REDIS_NUMA_NODE Redis startup NUMA CPU placement: auto (default), off,
                            or a NUMA node number. Applies before initialization/seeding.
-  BLUEPRINT_BENCHMARK_STORAGE  ssd (default) or off; overridden by --storage.
+  BLUEPRINT_BENCHMARK_STORAGE  ssd or off; overridden by --storage. Unset: the choice saved by
+                               'setup_environment.sh --storage off|ssd', else ssd.
   BLUEPRINT_SSD_MIN_FREE_GIB   Minimum free space at preflight/startup (default 10).
 
 EXAMPLES
@@ -224,6 +227,7 @@ done
 [[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "build name may contain only letters, digits, underscores and hyphens"
 [[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout must be positive seconds"
 [[ "$STORAGE" = ssd || "$STORAGE" = off ]] || die "--storage must be ssd or off"
+[ "$STORAGE" = off ] && echo "NOTE: storage off: databases use the images' default (possibly spinning) disks; latency is not comparable with SSD runs."
 [ "$ANTI" = 1 ] && [ "$ONEPER" = 1 ] && die "--anti-affinity and --one-per-node are mutually exclusive"
 if [ -n "$NODEPIN" ]; then
   NODEPIN=$(realpath "$NODEPIN") || die "invalid --node-pinning path"

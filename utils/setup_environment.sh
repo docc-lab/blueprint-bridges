@@ -40,8 +40,10 @@ setup_environment.sh — one-time bootstrap of the build and deploy toolchain on
 (requirements and details: docs/manual/cluster_setup.md)
 
 USAGE
-  utils/setup_environment.sh            # run all 9 stages (idempotent, safe to re-run)
-  utils/setup_environment.sh -h|--help  # this help
+  utils/setup_environment.sh                # run all 9 stages (idempotent, safe to re-run)
+  utils/setup_environment.sh --storage off  # HDD-only testbed (e.g. Emulab d710): skip the SSD
+                                            # requirement, here and in every later build
+  utils/setup_environment.sh -h|--help      # this help
 
 STAGES (all idempotent)
   1/9  base apt packages       git curl ca-certificates python3-venv python3-pip
@@ -62,10 +64,13 @@ STAGES (all idempotent)
                                any cluster size. NOT reboot-persistent.
   9/9  SSD storage             verifies existing worker SSD filesystems and prepares
                                database storage roots; requires worker SSH + sudo.
-                               BLUEPRINT_BENCHMARK_STORAGE=off explicitly skips it.
+                               --storage off skips it and saves the choice (in
+                               .blueprint-storage) for the build/deploy scripts;
+                               --storage ssd restores the default.
 
 ENVIRONMENT OVERRIDES
-  BLUEPRINT_BENCHMARK_STORAGE=ssd|off   verified SSD benchmark storage (default ssd)
+  BLUEPRINT_BENCHMARK_STORAGE=ssd|off   one-off override of the storage mode (default: the
+                                        saved --storage choice, else ssd)
   BLUEPRINT_SSD_MIN_FREE_GIB=<GiB>      free-space floor (default 10)
   CPU_GHZ=<ghz>         target clock for stage 8 (default 2.2 = c220g5 base clock)
   COLLECTOR_REPO=<url>  collector fork to clone (default docc-lab/opentelemetry-collector-contrib)
@@ -91,7 +96,16 @@ AFTER IT FINISHES
 EOHELP
 exit "${1:-0}"
 }
-case "${1:-}" in -h|--help) usage 0;; "") :;; *) echo "unknown argument: $1" >&2; usage 1;; esac
+STORAGE_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage 0;;
+    --storage) [ $# -ge 2 ] || { echo "--storage needs ssd or off" >&2; usage 1; }; STORAGE_ARG=$2; shift 2;;
+    --storage=*) STORAGE_ARG=${1#--storage=}; shift;;
+    *) echo "unknown argument: $1" >&2; usage 1;;
+  esac
+done
+case "$STORAGE_ARG" in ""|ssd|off) :;; *) echo "--storage must be ssd or off" >&2; usage 1;; esac
 
 log(){  printf '\n\033[1;32m=== %s ===\033[0m\n' "$*"; }
 warn(){ printf '\033[1;33m[warn]\033[0m %s\n' "$*"; }
@@ -224,11 +238,21 @@ fi
 # =========================================================================
 log "9/9  verify SSD storage on worker nodes"
 # =========================================================================
-case "${BLUEPRINT_BENCHMARK_STORAGE:-ssd}" in
-  off) warn "SSD benchmark storage explicitly disabled (BLUEPRINT_BENCHMARK_STORAGE=off)" ;;
+SAVED_STORAGE="$BP_ROOT/.blueprint-storage"
+if [ -n "$STORAGE_ARG" ]; then
+  echo "$STORAGE_ARG" > "$SAVED_STORAGE"
+  echo "saved storage mode '$STORAGE_ARG' to $SAVED_STORAGE (used by later builds; change with --storage ssd|off)"
+fi
+STORAGE_MODE=${BLUEPRINT_BENCHMARK_STORAGE:-$(cat "$SAVED_STORAGE" 2>/dev/null || true)}
+case "${STORAGE_MODE:-ssd}" in
+  off) warn "SSD requirement off: databases will use the images' default (possibly spinning) disks." ;;
   ssd)
     if kubectl cluster-info >/dev/null 2>&1; then
-      "$VENV/bin/python" "$SCRIPT_DIR/benchmark_storage.py" configure
+      if ! "$VENV/bin/python" "$SCRIPT_DIR/benchmark_storage.py" configure; then
+        echo "ERROR: no verified SSD storage on some worker nodes (see above)." >&2
+        echo "       On an HDD-only testbed, re-run: utils/setup_environment.sh --storage off" >&2
+        exit 1
+      fi
     else
       warn "kubectl unavailable — SSD setup deferred until the build/deploy preflight."
     fi ;;
