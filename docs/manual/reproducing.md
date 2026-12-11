@@ -74,6 +74,8 @@ storage on verified SSDs.
   A variant takes 1.5 to 2 hours (10 to 12 points); all five take 8 to 10 hours.
 * **An otherwise idle cluster.** The sweep owns the Kubernetes namespace `dsb-ssd-ramp` and the
   NodePort 23231, and tears the namespace down at every point. Run one variant at a time.
+  Leftover Blueprint deployments are removed for you (see the checks below); anything else that
+  requests CPU stops the run, because it would compete with the measurement.
 
 ## Run it
 
@@ -98,7 +100,15 @@ The script does the following:
    * `node-0` … `node-9` are present and Ready, and the workers have 40 CPUs each;
    * SSH and sudo reach every node, `perf` is on every worker and `tcpdump` on the head;
    * storage is in SSD mode and wrk2 is installed;
-   * nothing else is running in `dsb-ssd-ramp`, and the results directory is new.
+   * the results directory is new;
+   * the cluster is free. Leftover Blueprint deployments are removed: an earlier one-shot
+     deployment in `default`, or a sweep in any namespace that finished, failed or has been idle
+     for an hour. Their full definitions are saved first to `<results-dir>/logs/removed/`, so
+     `kubectl apply -f` on that file brings them back (without their data). The run stops instead
+     if a sweep may still be running (its pods or its progress note are under an hour old), or if
+     any non-Blueprint workload requests CPU. Nothing else is touched: not the registry, NFS,
+     dashboards or other people's workloads, and no namespace is deleted.
+     (`utils/cluster_cleanup.py --target dsb-ssd-ramp --check-only` shows what would happen.)
 2. **Builds** the variant with the paper's settings:
    `utils/build_deploy_dsb.sh -s docker_<kind>_es_bd -n <kind>_repro --extra repro --paper`. The
    images go to the cluster registry; nothing is deployed yet. `--paper` is described in
@@ -125,6 +135,7 @@ Options:
 * `--arrivals fixed` uses wrk2's fixed schedule instead of Poisson arrivals; see
   [The fixed-interval sweep](#the-fixed-interval-sweep).
 * `--install-tools` installs `perf` and `tcpdump` on every node.
+* `--no-cleanup` stops if leftover Blueprint deployments are found, instead of removing them.
 * `--any-cluster` runs on a cluster other than the reference one; see
   [On another cluster](#on-another-cluster).
 
@@ -417,8 +428,9 @@ are kept. To continue:
 |---|---|
 | `this is not the reference cluster` | Node names, readiness or CPU counts differ from ten c220g5 nodes. Use `--any-cluster` to run with settings fitted to this cluster. |
 | `perf is missing on node-N`, `tcpdump is missing` | Rerun with `--install-tools`. |
-| `other workloads are running` | Pods outside the system namespaces hold CPU, typically an earlier one-shot deployment in `default`. Placement assumes that CPU is free, and the pods would compete with the measurement. Remove them; `kubectl -n default get deploy,ds,svc -o name \| grep -- '-ctr$'` lists a one-shot deployment's resources. |
-| `namespace dsb-ssd-ramp has pods` | Another sweep is running. Wait for it; the sweep tears the namespace down at every point. |
+| `other workloads requesting CPU` | Non-Blueprint pods outside the system namespaces request CPU (listed above the error). They would compete with the measurement; stop them, or move them off the cluster, and rerun. |
+| `<namespace>: left alone, ... a sweep may be running there` | A sweep's pods or progress note are under an hour old. Wait for it to finish (it then marks itself finished and is removed automatically). If you know nothing is running there, `kubectl delete namespace <namespace>`. |
+| Pods stay Pending, `Insufficient cpu` in `<point>/deploy-failure/events.txt` | A workload started after the build holds CPU on that node, so the plan no longer fits. `kubectl describe node <node>` lists every pod on it with its request; stop the newcomer and `--resume`. |
 | `no passwordless SSH + sudo to node-N` | Set up SSH keys from `node-0` to the workers and passwordless sudo there. |
 | `storage mode is off` | Setup was run with `--storage off`. Rerun `utils/setup_environment.sh --storage ssd` on a cluster with SSDs. |
 | `build failed` | See `logs/build.log`. If the collector image is missing from the registry (a fresh cluster), rerun with `--build-collector`. |

@@ -86,6 +86,13 @@ def pods():
 def status(**values):
     write(ROOT / 'status.json', dict(at=now(), **values))
     print(now(), json.dumps(values), flush=True)
+    # The same on the namespace, so cluster_cleanup.py never removes a running sweep, and does
+    # remove one that finished or failed. Best effort: the namespace may not exist yet.
+    if values.get('stage'):
+        subprocess.run(['kubectl', 'annotate', 'namespace', NS, '--overwrite',
+                        f"blueprint.uservices/sweep-heartbeat={now()}",
+                        f"blueprint.uservices/sweep-stage={values['stage']}"],
+                       capture_output=True, timeout=30, check=False)
 
 
 def prepare():
@@ -231,7 +238,7 @@ def deploy(label, redis_save, redis_cpu=None):
     archive_ssd(directory / 'ssd-archive.json')
     benchmark_storage.preflight(MANIFEST, directory / 'storage-preflight.json')
     run(['kubectl', 'apply', '-f', '-'], input=yaml.safe_dump({'apiVersion': 'v1', 'kind': 'Namespace',
-                                                          'metadata': {'name': NS}}), text=True,
+                                                          'metadata': {'name': NS, 'labels': {'blueprint.uservices/sweep': 'true'}}}), text=True,
         capture_output=True)
     teardown(NS, directory)
     deadline = time.monotonic() + 180

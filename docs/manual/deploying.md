@@ -162,7 +162,12 @@ utils/build_deploy_dsb.sh -s docker_sb_es -n sb --cpd 2
 ```
 
 **Deploy.** `--apply` first removes whichever Social Network variant is running, so only one
-occupies the cluster, then applies the build and waits for successful workload rollouts with startup/readiness probes. A failure aborts seeding; `--wait-timeout SECONDS` sets the total deadline (default 600). `--seed` then
+occupies the cluster. Before placement it also removes leftover Blueprint deployments in other
+namespaces (a Hotel Reservation deployment, a finished or failed sweep), saving their definitions
+to the build directory's `removed/`, so that placement sees the CPU it can actually use; a sweep
+that may still be running stops the deploy instead, and non-Blueprint workloads are left alone
+and planned around. The Hotel Reservation script does the same (and replaces an earlier
+deployment in its own namespace). Then it applies the build and waits for successful workload rollouts with startup/readiness probes. A failure aborts seeding; `--wait-timeout SECONDS` sets the total deadline (default 600). `--seed` then
 exposes `wrk2api` as a NodePort and loads the social graph; zero-work variants have no databases, so
 use `--noseed` with them, which only exposes the NodePort.
 

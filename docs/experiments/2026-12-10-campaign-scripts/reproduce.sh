@@ -24,6 +24,9 @@ Options:
                   any node names and count, and SSD storage optional. The results are not
                   comparable with the paper's numbers, only with each other.
   --install-tools Install perf and tcpdump on every node with apt (the sweep samples with them)
+  --no-cleanup    Do not remove leftover Blueprint deployments (an earlier one-shot deployment, a
+                  finished or failed sweep); stop if there are any. By default they are removed,
+                  with their definitions saved to <results-dir>/logs/removed/
   --rates LIST    Comma-separated offered loads (default: 2000..8000 for nt, 1600..8000 traced,
                   in steps of 200; the sweep stops at saturation anyway)
   --arrivals fixed   Use wrk2's fixed per-connection schedule for warmup and measurement instead
@@ -37,7 +40,8 @@ Options:
 
 Requirements (checked before anything runs): this script runs on the cluster's head node, with
 utils/setup_environment.sh completed; passwordless SSH and sudo to every node; perf on every
-worker and tcpdump on the head (--install-tools); nothing else running in namespace dsb-ssd-ramp.
+worker and tcpdump on the head (--install-tools); no other workload requesting CPU, and no
+other sweep running.
 Without --any-cluster also: the reference cluster, ten CloudLab c220g5 nodes named
 node-0..node-9 with node-0 as the control plane, and SSD storage.
 EOF
@@ -47,11 +51,12 @@ exit "${1:-0}"
 [ $# -ge 1 ] && { [ "$1" = -h ] || [ "$1" = --help ]; } && usage 0
 [ $# -ge 2 ] || usage 1
 KIND=$1; ROOT=$2; shift 2
-RATES=""; SKIP_BUILD=0; RESUME=0; COLLECTOR=(); ARRIVALS=exp; ANY=0; INSTALL=0
+RATES=""; SKIP_BUILD=0; RESUME=0; COLLECTOR=(); ARRIVALS=exp; ANY=0; INSTALL=0; CLEANUP=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --any-cluster) ANY=1; shift;;
     --install-tools) INSTALL=1; shift;;
+    --no-cleanup) CLEANUP=0; shift;;
     --rates) RATES=$2; shift 2;;
     --skip-build) SKIP_BUILD=1; shift;;
     --arrivals) ARRIVALS=$2; shift 2;;
@@ -149,35 +154,6 @@ if [ "$STORAGE" != ssd ]; then
   echo "   NOTE: storage off: databases are not on verified SSDs; latency can differ a lot from SSD runs"
 fi
 command -v wrk >/dev/null || die "wrk not installed (utils/setup_environment.sh builds it)"
-if [ "$RESUME" = 0 ] && [ -n "$(kubectl get pods -n "$NS" -o name 2>/dev/null)" ]; then
-  die "namespace $NS has pods: another sweep is using it, and every point tears the namespace down. Wait for it to finish."
-fi
-# Nothing else may hold CPU: placement treats every node's allocatable CPU (after system pods) as
-# free, and other workloads would also compete with the measurement. An earlier one-shot deployment
-# in `default` is the usual case.
-OTHERS=$(python3 - "$NS" <<'PY'
-import json, subprocess, sys
-sys.path.insert(0, 'utils')
-import deployment_checks
-ns = sys.argv[1]
-found = []
-for pod in json.loads(subprocess.check_output(['kubectl', 'get', 'pods', '-A', '-o', 'json']))['items']:
-    namespace, name = pod['metadata']['namespace'], pod['metadata']['name']
-    if namespace in (ns, 'kube-system', 'registry') or namespace.endswith('-system'):
-        continue
-    if pod['status'].get('phase') in ('Succeeded', 'Failed'):
-        continue
-    cpu = deployment_checks.requests(pod['spec'])['cpu']
-    if cpu > 0 or '-ctr-' in name:
-        found.append(f'  {namespace}/{name}: {float(cpu):g} CPU requested')
-print('\n'.join(found))
-PY
-) || die "could not list the cluster's pods"
-if [ -n "$OTHERS" ]; then
-  echo "$OTHERS" | head -15 >&2
-  [ "$(echo "$OTHERS" | wc -l)" -gt 15 ] && echo "  ... and $(( $(echo "$OTHERS" | wc -l) - 15 )) more" >&2
-  die "other workloads are running (above). The sweep needs the cluster to itself: placement assumes their CPU is free, and they would compete with the measurement. Remove them first; for an earlier one-shot deployment in default, list its resources with: kubectl -n default get deploy,ds,svc -o name | grep -- '-ctr\$'"
-fi
 if [ -e "$ROOT" ] && [ "$RESUME" = 0 ]; then
   die "$ROOT exists; choose a new results directory (or --resume an interrupted sweep there)"
 fi
@@ -187,6 +163,17 @@ if [ "$RESUME" = 1 ]; then
   want="$ARRIVALS $([ "$ANY" = 1 ] && echo any || echo reference)"
   [ "$saved" = "$want" ] || die "--resume: this sweep ran with different options ($saved); repeat its original command"
 fi
+
+# The sweep needs the cluster to itself, and placement (at build time) assumes it has it. Leftover
+# Blueprint deployments are removed, their definitions saved to logs/removed/ (utils/cluster_cleanup.py):
+# an earlier one-shot deployment, or a finished or failed sweep. A sweep that may still be running
+# (here or in another namespace) and any other workload requesting CPU stop the run instead.
+say "making room: removing leftover Blueprint deployments"
+CLEAN=(--target "$NS" --record "$ROOT/logs/removed" --refuse-others)
+[ "$RESUME" = 0 ] && CLEAN+=(--include-target)
+[ "$CLEANUP" = 0 ] && CLEAN+=(--check-only)
+python3 utils/cluster_cleanup.py "${CLEAN[@]}" \
+  || die "the cluster is not free (above)$([ "$CLEANUP" = 0 ] && echo '; without --no-cleanup, leftover Blueprint deployments are removed automatically')"
 
 if [ "$RESUME" = 0 ]; then
   ADAPT=(); [ "$ANY" = 1 ] && ADAPT=(--adapt)

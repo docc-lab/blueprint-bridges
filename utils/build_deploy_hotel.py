@@ -33,7 +33,8 @@ SPECS += [f"docker_{kind}_es_nw" for kind in ("pb", "cgpb", "sb", "v", "nt")]
 
 def run(command, **kwargs):
     print("+ " + " ".join(map(str, command)), flush=True)
-    return subprocess.run(list(map(str, command)), check=True, **kwargs)
+    kwargs.setdefault("check", True)
+    return subprocess.run(list(map(str, command)), **kwargs)
 
 
 def load(path):
@@ -208,7 +209,7 @@ def build_images(compose, directory, manifests):
 
 
 def apply(directory, args):
-    # Namespaced apply only; there is no cross-application teardown.
+    # Namespaced apply; earlier Blueprint deployments were removed before placement (cluster_cleanup.py).
     benchmark_storage.preflight(directory, directory.parent / 'storage-preflight.json')
     namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": args.namespace}}
     run(["kubectl", "apply", "-f", "-"], input=json.dumps(namespace), text=True)
@@ -352,6 +353,15 @@ def main():
     run([sys.executable, REPO / "d2k8s/d2k8s.py", "--registry", args.registry,
          "--skip-build", "--daemon-services", daemon, *no_local, compose_path, manifests], env=build_env)
     prepare_manifests(manifests, suffix, args)
+    if args.apply:
+        # Before placement: leftover Blueprint deployments elsewhere (and an earlier one in this
+        # namespace) are removed, definitions saved to removed/, so placement's view of free CPU
+        # is true; a sweep that may still be running stops the deploy instead.
+        print("=== making room: leftover Blueprint deployments ===", flush=True)
+        cleanup = run([sys.executable, REPO / "utils/cluster_cleanup.py", "--target", args.namespace,
+                       "--include-target", "--record", output / "removed"], check=False)
+        if cleanup.returncode:
+            sys.exit("ERROR: the cluster is not free (above); deploying now would compete with it")
     # Collector and Elasticsearch sizes follow the smallest node (unchanged on nodes with >= 8 cores, 16 GiB).
     fit_placement.fit_manifests(manifests)
     pinning = one_per_node(manifests, suffix, args) if args.one_per_node else args.node_pinning

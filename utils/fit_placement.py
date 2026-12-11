@@ -48,12 +48,11 @@ EDGES = {frozenset((a, b)) for a, callees in CALLS.items() for b in callees}
 
 
 def _cluster_service(pod):
-    """Pods that will still be there after a benchmark deployment replaces the current one."""
-    namespace = pod['metadata']['namespace']
-    if namespace == 'kube-system' or namespace.endswith('-system'):
-        return True
-    owners = pod['metadata'].get('ownerReferences') or []
-    return any(o.get('kind') == 'DaemonSet' for o in owners) and not pod['metadata']['name'].startswith('otelcol-')
+    """Pods that will still be there after a benchmark deployment replaces the current one: everything
+    but Blueprint pods. Leftover Blueprint deployments elsewhere are removed before placement
+    (cluster_cleanup.py); any other workload keeps its CPU, so placement works around it."""
+    import cluster_cleanup
+    return not cluster_cleanup.blueprint(pod)
 
 
 def node_resources(nodes=None, pods=None):

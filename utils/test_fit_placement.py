@@ -66,9 +66,18 @@ class FitPlacementTests(unittest.TestCase):
 
     def test_benchmark_pods_do_not_count_as_used(self):
         nodes, pods = cluster(2, '8')
-        pods.append({'metadata': {'namespace': 'dsb-ssd-ramp', 'name': 'composepost'}, 'status': {'phase': 'Running'},
+        pods.append({'metadata': {'namespace': 'dsb-ssd-ramp', 'name': 'composepost',
+                                  'labels': {'io.kompose.service': 'composepost-service-v-ctr'}},
+                     'status': {'phase': 'Running'},
                      'spec': {'nodeName': 'node-1', 'containers': [{'resources': {'requests': {'cpu': '6'}}}]}})
         self.assertEqual(fp.cluster_capacity(nodes, pods)['node-1'], 8000 - 350 - fp.COLLECTOR_CPU_M)
+
+    def test_other_workloads_count_as_used(self):
+        nodes, pods = cluster(2, '8')
+        pods.append({'metadata': {'namespace': 'ml', 'name': 'trainer', 'labels': {'app': 'trainer'}},
+                     'status': {'phase': 'Running'},
+                     'spec': {'nodeName': 'node-1', 'containers': [{'resources': {'requests': {'cpu': '2'}}}]}})
+        self.assertEqual(fp.cluster_capacity(nodes, pods)['node-1'], 8000 - 350 - 2000 - fp.COLLECTOR_CPU_M)
 
 
 

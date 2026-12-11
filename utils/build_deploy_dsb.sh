@@ -154,7 +154,10 @@ DEPLOY
                        off explicitly retains image/default external storage. Requires worker
                        SSH + passwordless sudo for SSD preflight; no disk formatting.
   --apply              Evict whatever DSB-SN variant is live (auto-detected from
-                       otelcol-<v>-ctr pods), apply this build, wait for rollout readiness.
+                       otelcol-<v>-ctr pods) and leftover Blueprint deployments in other
+                       namespaces (definitions saved to the build dir's removed/; a sweep
+                       that may be running stops the deploy instead), apply this build,
+                       wait for rollout readiness.
   --seed               After apply: expose wrk2api as a NodePort and seed the social graph
                        (needs the Python venv, which provides aiohttp).
   --noseed             After apply: expose wrk2api as a NodePort only (zero-work variants have
@@ -432,6 +435,16 @@ python3 "$REPO/d2k8s/d2k8s.py" \
   $SKIPF \
   "$BUILD/docker/docker-compose.yml" "$K8S" || die "d2k8s failed"
 [ -d "$K8S" ] || die "d2k8s produced no k8s dir"
+
+# Before sizing and placement: with --apply, remove leftover Blueprint deployments in other namespaces (a Hotel
+# Reservation deployment, a finished or failed sweep), so placement's view of free CPU is true.
+# Their definitions are saved to $BUILD/removed/. A sweep that may still be running stops the
+# deploy instead. The previous Social Network deployment in default is replaced in step 7.
+if [ "$DO_APPLY" = 1 ]; then
+  echo "=== making room: leftover Blueprint deployments in other namespaces ==="
+  python3 "$UTILS/cluster_cleanup.py" --target default --record "$BUILD/removed" \
+    || die "the cluster is not free (above); deploying now would compete with it"
+fi
 
 # 5. inject manual perf env (Jaeger ES knobs + otelcol GOMEMLIMIT/resources [+GC])
 echo "=== [5] inject Jaeger/otelcol perf env ${GC:+(+gc=$GC)} ==="
