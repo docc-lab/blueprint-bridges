@@ -191,12 +191,17 @@ d['build'] = build
 if any_cluster == '1':
     c = json.loads(cluster)
     c['capture_interface'] = capture
+    # Where the build put the collectors: the DaemonSet's node affinity (none for nt).
     collectors = []
-    for path in Path(k8s).glob('otelcol-*.yaml'):
+    for path in sorted(Path(k8s).glob('otelcol-*.yaml')):
         doc = yaml.safe_load(path.read_text())
+        if not doc or doc.get('kind') != 'DaemonSet':
+            continue   # the collector's Service, ConfigMap, ...
         terms = doc['spec']['template']['spec']['affinity']['nodeAffinity'][
             'requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
         collectors = terms[0]['matchExpressions'][0]['values']
+    if not collectors and json.load(open(source))['kind'] != 'nt':
+        sys.exit(f'no collector DaemonSet with node affinity in {k8s}: was it built with --paper --adapt?')
     c['collector_nodes'] = collectors
     d['cluster'] = c
 json.dump(d, open(dest, 'w'), indent=2)
