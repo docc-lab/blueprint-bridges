@@ -114,11 +114,15 @@ COLLECTOR PIPELINE
   --hard <pct>         Priority controller hard (force-GC) %       (default 70)
   --cp-safety <f>      CP-vs-LP shedding dial (higher=protect CP)  (default 1)
 
-PLACEMENT (stage [6]; generated only if node-pinning-<name>.yaml is absent)
+PLACEMENT (stage [6]; written to examples/dsb_sn/node-pinning-<name>.yaml)
+  Generated placements are FITTED TO THE CLUSTER automatically: used as written
+  where they fit (the reference 40-core CloudLab nodes), otherwise CPU requests
+  are scaled by one factor and spread over the real nodes. An unedited generated
+  file is refreshed on every build; a hand-edited file is kept.
   (default)            Canonical rev2 hot-triple: composepost+hometimeline(+cache)
                        co-located on the hot node (asymmetric-pressure design).
   --anti-affinity      No two traced services with a call edge share a node
-                       (static 9-node layout). Un-masks per-hop bridge overhead.
+                       Un-masks per-hop bridge overhead.
   --one-per-node       Every named service on its OWN node. Nodes AUTO-DETECTED
                        from `kubectl get nodes` (tainted control-plane excluded);
                        needs >= 14 schedulable nodes. Caches/DBs ride with their
@@ -400,13 +404,15 @@ python3 "$UTILS/inject_perf_env.py" "$K8S" "$VARIANT" ${GC:+--gc "$GC"} \
 #    If no pinning file exists for this build, generate the canonical rev2
 #    asymmetric-pressure placement (hot node-1 = composepost+hometimeline) stamped
 #    with this variant's suffix. An existing file is respected (hand edits kept).
+USER_NODEPIN=$NODEPIN
 NODEPIN=${NODEPIN:-$DSB/node-pinning-${NAME}.yaml}
 NOREQ=""; [ "$NOPIN_REQ" = 1 ] && NOREQ="--no-requests"   # placement-only (no CPU requests)
 AAFLAG=""; [ "$ANTI" = 1 ] && AAFLAG="--anti-affinity"    # no co-located traced call edges (pins wrk2api too)
 [ "$ONEPER" = 1 ] && AAFLAG="--one-per-node"              # every named service isolated (auto-detected nodes)
-if [ ! -f "$NODEPIN" ]; then
-  echo "=== [6] no $NODEPIN -> generating placement (${AAFLAG:-canonical}) for '$VARIANT'${NOREQ:+ (placement-only)} ==="
-  python3 "$UTILS/gen_node_pinning.py" "$VARIANT" "$NODEPIN" $NOREQ $AAFLAG || die "pinning generation failed"
+if [ -z "$USER_NODEPIN" ]; then
+  # Generated placement, fitted to this cluster; an unedited earlier file is refreshed, a hand-edited one kept.
+  echo "=== [6] placement (${AAFLAG:-canonical}) for '$VARIANT'${NOREQ:+ (placement-only)} -> $NODEPIN ==="
+  python3 "$UTILS/gen_node_pinning.py" "$VARIANT" "$NODEPIN" $NOREQ $AAFLAG --refresh || die "pinning generation failed"
 fi
 echo "=== [6] node pinning from $NODEPIN${NOREQ:+ (placement-only: strip requests)} ==="
 python3 "$UTILS/pin_nodes.py" "$NODEPIN" "$K8S" $NOREQ || die "pin_nodes failed"

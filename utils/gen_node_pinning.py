@@ -9,6 +9,7 @@ onto the canonical layout. Output is consumed by pin_nodes.py.
 
 Usage:
   gen_node_pinning.py <variant> [outfile] [--no-requests] [--anti-affinity | --one-per-node]
+                      [--refresh] [--as-written]
     variant      : kompose suffix in DASH form, e.g. pb-estest  (deployment names
                    are <base>-<variant>-ctr)
     outfile      : path to write (default: stdout)
@@ -23,6 +24,14 @@ Usage:
                    jaeger/ES). Caches/DBs ride with their owning service; the two
                    near-idle services (userid, tracepressure) share the untainted
                    control-plane node to keep real load off etcd.
+    --refresh    : if outfile exists and was not edited by hand, regenerate it (an
+                   edited file is always kept). Without it an existing file is an error.
+    --as-written : skip fitting to the cluster (below) and emit the layout verbatim.
+
+FITTING (fit_placement.py): every layout is fitted to the cluster kubectl reaches. On
+a cluster where it fits as written (the reference CloudLab cluster) it is emitted
+unchanged; elsewhere CPU requests are scaled by one common factor and the groups are
+spread over the real nodes, keeping calling services apart for --anti-affinity.
 
 CLUSTER NOTE: the hot node is node-1, which on the bridges-tb cluster is an
 UNTAINTED control-plane node (node-0 is the tainted/off-limits one). That matches
@@ -30,10 +39,14 @@ the proven rev2 layout. If you want app load entirely off the control plane, edi
 the emitted file to move node-1's services to a pure worker. DaemonSets (otelcol,
 wrk2api) are intentionally NOT pinned.
 """
+import hashlib
 import json
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+import fit_placement
 
 # Canonical rev2 placement: node -> [(service_base, requests_cpu_millicores), ...]
 # (extracted from node-pinning-{pb,cgpb,rc}_esrev2.yaml, which are identical mod suffix)
@@ -150,13 +163,19 @@ def build_one_per_node():
     return placement
 
 
-def render(variant, no_requests=False, placement=None, header=None):
+def body_hash(text):
+    body = "\n".join(l for l in text.splitlines() if l and not l.startswith("#"))
+    return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
+def render(variant, no_requests=False, placement=None, header=None, layout=None, fit_note=None):
     placement = placement or PLACEMENT
+    layout = layout or placement
     n_svc = sum(len(s) for _, s in placement)
     mode = "PLACEMENT-ONLY (no requests)" if no_requests else "with CPU requests"
-    if placement is ANTI_AFFINITY_PLACEMENT:
+    if layout is ANTI_AFFINITY_PLACEMENT:
         note = "# No two traced *-services with a call edge share a node; wrk2api pinned (build --wrk2api-deploy)."
-    elif placement is PLACEMENT:
+    elif layout is PLACEMENT:
         note = ("# Hot node = node-1: composepost+hometimeline+hometimeline-cache co-located\n"
                 "# for the asymmetric-pressure design. DaemonSets (otelcol, wrk2api) NOT pinned.")
     else:
@@ -168,8 +187,10 @@ def render(variant, no_requests=False, placement=None, header=None):
         note,
         f"# {n_svc} services across {len(placement)} nodes. Service names = <base>-{variant}-ctr.",
         "# Consumed by pin_nodes.py. Edit freely.",
-        "",
     ]
+    if fit_note:
+        lines.append(f"# Cluster fit: {fit_note}.")
+    lines.append("")
     for node, svcs in placement:
         lines.append(f"{node}:")
         for base, cpu in svcs:
@@ -178,7 +199,10 @@ def render(variant, no_requests=False, placement=None, header=None):
                 lines.append(f"      requests_cpu: {cpu}")
                 lines.append(f"      limits_cpu: {cpu}")   # req == lim (deterministic hard cap)
         lines.append("")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    if fit_note:   # lets --refresh tell an untouched generated file from a hand-edited one
+        text = text.replace("# Cluster fit:", f"# placement-sha256: {body_hash(text)}\n# Cluster fit:", 1)
+    return text
 
 
 def main():
@@ -186,7 +210,9 @@ def main():
     no_requests = "--no-requests" in argv          # placement-only: nodeSelector, no CPU requests
     anti = "--anti-affinity" in argv               # traced services with a call edge never co-located
     one_per = "--one-per-node" in argv             # every named service on its own auto-detected node
-    pos = [a for a in argv if a not in ("--no-requests", "--anti-affinity", "--one-per-node")]
+    refresh = "--refresh" in argv
+    as_written = "--as-written" in argv
+    pos = [a for a in argv if a not in ("--no-requests", "--anti-affinity", "--one-per-node", "--refresh", "--as-written")]
     if not pos:
         sys.exit("usage: gen_node_pinning.py <variant-dash-form> [outfile] [--no-requests] [--anti-affinity | --one-per-node]")
     if anti and one_per:
@@ -201,7 +227,29 @@ def main():
     else:
         placement = PLACEMENT
         header = None
-    out = render(variant, no_requests, placement=placement, header=header)
+    layout = placement
+    outfile = Path(pos[1]) if len(pos) >= 2 else None
+    if outfile and outfile.exists():
+        old = outfile.read_text()
+        m = re.search(r"^# placement-sha256: (\w+)$", old, re.M)
+        untouched = (m and m.group(1) == body_hash(old)) or \
+            old == render(variant, no_requests, placement=layout, header=header)   # pre-fitting format
+        if not refresh:
+            sys.exit(f"ERROR: {outfile} exists (use --refresh to regenerate it if unedited)")
+        if not untouched:
+            print(f"keeping hand-edited {outfile}")
+            return
+    fit_note = None
+    if not as_written:
+        try:
+            placement, fit_note = fit_placement.fit(layout, anti_affinity=anti)
+        except ValueError as error:
+            sys.exit(f"ERROR: placement does not fit this cluster: {error}")
+        print(f"placement: {fit_note}", file=sys.stderr)
+    out = render(variant, no_requests, placement=placement, header=header, layout=layout, fit_note=fit_note)
+    if outfile and outfile.exists() and outfile.read_text() == out:
+        print(f"{outfile} is up to date")
+        return
     if len(pos) >= 2:
         with open(pos[1], "w") as f:
             f.write(out)

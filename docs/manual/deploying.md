@@ -204,9 +204,24 @@ Each build pins its services to nodes. The placement is read from
 | Anti-affinity | `--anti-affinity` | No two services that call each other share a node, so every traced call crosses the network. For overhead studies. |
 | One per node | `--one-per-node` | Every service on its own node, chosen from the schedulable nodes. Needs at least 14. |
 
-The hot-node and anti-affinity layouts name the nodes `node-1` to `node-9`, as on CloudLab, and
-reserve up to 25 CPUs for one service. On other clusters, provide `--node-pinning FILE` using your nodes' `kubernetes.io/hostname` labels,
-or edit the automatically generated placement file below. `--no-pin-requests`
+**The placement adapts to your cluster automatically.** The layouts were written for a 10-node
+CloudLab c220g5 cluster: nodes `node-1` to `node-9` with 40 cores each, and up to 24 CPUs for one
+service. Before every build the script reads the cluster's schedulable nodes and their allocatable
+CPU, minus what cluster services and the collector already use there:
+
+* If the layout fits as written, it is used unchanged. On the reference cluster, results stay
+  comparable with earlier runs.
+* Otherwise every CPU request is scaled by one common factor, so the services keep their
+  proportions, and the layout's groups are spread over the real nodes, whatever their names and
+  number. `--anti-affinity` still keeps services that call each other on different nodes, unless
+  the cluster has too few nodes for that, which the script reports. On nine 8-core nodes (Emulab
+  d710), for example, requests are scaled to about a fifth.
+
+The result is written to the placement file, with a `# Cluster fit:` line saying what was done.
+A generated file is refreshed on the next build, so it follows the cluster; a file you edited is
+never changed. To use your own placement, edit that file or pass `--node-pinning FILE`, using your
+nodes' `kubernetes.io/hostname` labels. Scaled requests make a deployment fit, not fast: latency on
+smaller nodes is not comparable with the reference cluster. `--no-pin-requests`
 removes its CPU/memory requests and limits **but keeps the node selectors**; it
 cannot fix missing node names. Before any images are built, preflight checks
 Ready/schedulable nodes, selectors, taints, and planned CPU/memory requests against
@@ -222,7 +237,7 @@ node-1:
   - hometimeline-service-pb-es-ctr: {}
 ```
 
-An existing file is never overwritten, so hand edits are kept. The `--anti-affinity` and
+A hand-edited file is never overwritten. The `--anti-affinity` and
 `--one-per-node` options imply `--wrk2api-deploy`, which runs the frontend as a single Deployment that
 can be placed, instead of one pod per node.
 
@@ -434,7 +449,7 @@ Both scripts take their locations from the environment, so they work wherever th
 
 | Symptom | Cause and fix |
 |---|---|
-| Pods stay `Pending` | The placement names a node that does not exist, or one without enough free CPU. Check `examples/dsb_sn/node-pinning-<name>.yaml` against `kubectl get nodes`, or rebuild with `--no-pin-requests`. |
+| Pods stay `Pending`, or preflight says requests exceed allocatable CPU | A hand-edited or `--node-pinning` placement names a node that does not exist, or asks for more CPU than it has (generated placements are fitted automatically). Check the file against `kubectl get nodes`, or remove your edits so the placement is generated again. `--no-pin-requests` drops the CPU requests altogether. |
 | `ImagePullBackOff` after `--skip-build` | The manifests name images that were never pushed. Set `IMAGE_TAG` to the tag of an earlier build. |
 | A service exits at startup with `tracing invariant broken: the span processor (BRIDGE_KIND) is the bridge the instrumentation was built for` | The service was generated for one bridge and runs another. The scripts set both; when building by hand, keep `OT_BRIDGE` and `BLUEPRINT_BRIDGE_KIND` equal. |
 | Collector pods in `CrashLoopBackOff` | The collector image does not match its configuration. Rebuild it with `--build-collector`. |
