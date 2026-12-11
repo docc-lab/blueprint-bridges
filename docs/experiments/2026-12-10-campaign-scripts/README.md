@@ -1,33 +1,42 @@
 # Campaign controllers, 10 December 2026
 
-Snapshots of the cluster-specific controllers behind the December Social Network sweeps, so the
-results can be reproduced from the repository. The live copies, with raw results, are on the
-experiment head node under `/storage/$USER/`.
+The controllers behind the December 2026 Social Network load sweeps reported in the arXiv paper.
+**To rerun the sweeps, follow [Reproducing the paper's results](../../manual/reproducing.md)**:
 
-| Directory | Campaign | Results |
-|---|---|---|
-| `nt-poisson/` | No-tracing sweep with Poisson arrivals | `socialnet-ssd-ramp-poisson-20261210` |
-| `traced/` | Traced sweep: vanilla now, the bridges next. The variant comes from `variant.json`. | `socialnet-poisson-<kind>-20261210` |
+```sh
+docs/experiments/2026-12-10-campaign-scripts/reproduce.sh <nt|v|pb|cgpb|sb> <new-results-dir>
+```
 
-Both controllers do the following:
+| Path | Contents |
+|---|---|
+| `reproduce.sh` | One variant end to end: checks, `--paper` build, results directory, sweep |
+| `variants/<kind>.json` | What `reproduce.sh` builds and deploys for each tracing variant |
+| `nt-poisson/` | Controller for the no-tracing sweep (no collector or trace store) |
+| `traced/` | Controller for the traced sweeps (`v`, `pb`, `cgpb`, `sb`); the variant comes from `state/variant.json` |
 
-* deploy fresh at every load point, verify SSD backing and Redis NUMA affinity, turn Redis
-  snapshots off, then seed, settle and prefill;
-* warm up for 30 s and measure for 180 s with `wrk2 -D exp` (`WRK_GENERATOR` in
-  `controller.py`);
-* keep diagnostics on tmpfs and stop on errors, a throughput shortfall or a pod restart.
-  `traced/` also stops at p99 > 1 s.
+Each controller directory holds:
 
-`traced/` additionally:
+* `controller.py`: prepare and deploy one point;
+* `run.py`: the sweep and its stop rules;
+* `analyze_ramp.py`: tables and figures;
+* the diagnostics samplers;
+* `protocol.json` and `REPRODUCTION.txt`: the protocol as recorded during the campaign.
 
-* deploys the collector (node-1..8), Jaeger and Elasticsearch, and applies the real-work
-  trace-store tuning;
-* checks bridge SDK configuration and saves collector metrics on a best-effort basis;
-* archives stale SSD data directories to HDD `/storage` before each deploy (`archive_ssd.py`
-  moves them and never deletes anything).
+The protocol: a fresh deployment at every load point with SSD and Redis NUMA checks, Redis
+snapshots off, seeding, settle and prefill, then 30 s warmup and 180 s measurement with Poisson
+arrivals (`wrk2 -D exp`). Diagnostics stay on tmpfs. The sweep stops on a throughput shortfall,
+errors or a pod restart; the traced controller also stops at p99 > 1 s. The traced controller
+also deploys the collector (on `node-1` to `node-8`), Jaeger and Elasticsearch, checks every SDK's
+checkpoint configuration, and archives stale SSD data to `/storage` before each deploy.
 
-They import helpers from `utils/` (`run_dsb_sn_e2e`, `run_dsb_sn_nw`, `benchmark_storage`,
-`deployment_checks`). Node names, the namespace (`dsb-ssd-ramp`) and the NodePort (23231) are
-hard-coded for the c220g5 cluster. To reuse them, copy one directory to a new results root as
-`state/`, generate manifests with `controller.py prepare` and run `run.py`. See
-`REPRODUCTION.txt` for details.
+Differences from the copies that ran:
+
+* Paths are derived from the user, home directory and repository instead of being fixed.
+* `nt-poisson/controller.py` reads its variant and build from `state/variant.json`. Without that
+  file it uses the original build. Its `prepare` now sets the NodePort the campaign deployed with
+  (23231); the original wrote 23229 and was not used.
+* `traced/controller.py` applies `service_env` from `variant.json` (the reverse-truss settings), as
+  the bridge runs did.
+
+The campaign's raw results stayed on the experiment head node. The reports are in
+[`../2026-12-10-socialnet-ssd-ramp.md`](../2026-12-10-socialnet-ssd-ramp.md).

@@ -27,7 +27,10 @@ from run_dsb_sn_e2e import run_wrk, kube, now
 from run_dsb_sn_nw import connections_for, app_state, prefill, configure_redis
 
 NS = 'dsb-ssd-ramp'
-VARIANT = 'nt-es-bddiag1210'
+# The original campaign's variant and build; a reproduction names its own in state/variant.json.
+SPEC = json.loads((ROOT / 'state/variant.json').read_text()) if (ROOT / 'state/variant.json').exists() else \
+    {'kind': 'nt', 'variant': 'nt-es-bddiag1210', 'build': 'build_numadefault20261210'}
+VARIANT = SPEC['variant']
 CASE = dict(namespace=NS, variant=VARIANT, app='snbd', kind='nt', name='nt', sample_ratio=1.0)
 MANIFEST = Path(os.environ.get('SPIKEDIAG_MANIFEST', ROOT / 'manifest'))
 REMOTE = '/run/blueprint-ssd-ramp'
@@ -62,7 +65,7 @@ def status(**values):
 
 
 def prepare():
-    source = REPO / 'examples/dsb_sn/build_numadefault20261210/k8s'
+    source = REPO / 'examples/dsb_sn' / SPEC['build'] / 'k8s'
     MANIFEST.mkdir(exist_ok=True)
     images = {}
     for path in sorted(source.glob('*.yaml')):
@@ -93,7 +96,7 @@ def prepare():
             doc['spec']['type'] = 'NodePort'
             for p in doc['spec']['ports']:
                 if p['port'] == 2000:
-                    p['nodePort'] = 23229
+                    p['nodePort'] = 23231   # the port seeding and load use (APPS['snbd'])
         (MANIFEST / path.name).write_text(yaml.safe_dump(doc, sort_keys=False))
     deployment_checks.preflight(MANIFEST)
     write(ROOT / 'state/images.json', images)

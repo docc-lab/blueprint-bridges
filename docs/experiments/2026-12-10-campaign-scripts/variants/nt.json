@@ -1,0 +1,7 @@
+{
+  "kind": "nt",
+  "variant": "nt-es-bdrepro",
+  "build": "build_nt_repro",
+  "build_command": "utils/build_deploy_dsb.sh -s docker_nt_es_bd -n nt_repro --extra repro --paper",
+  "controller": "nt-poisson"
+}

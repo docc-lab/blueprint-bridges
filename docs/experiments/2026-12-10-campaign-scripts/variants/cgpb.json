@@ -1,0 +1,13 @@
+{
+  "kind": "cgpb",
+  "variant": "cgpb-es-bdrepro",
+  "build": "build_cgpb_repro",
+  "build_command": "utils/build_deploy_dsb.sh -s docker_cgpb_es_bd -n cgpb_repro --extra repro --paper",
+  "controller": "traced",
+  "service_env": {
+    "REVERSE_TRUSS": "on",
+    "RT_LEAF_REJECT": "1",
+    "RT_ROOT": "off",
+    "RT_SAMPLE": "10000"
+  }
+}

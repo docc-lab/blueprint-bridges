@@ -106,6 +106,8 @@ def prepare():
                     env.update({k: {'name': k, 'value': v} for k, v in
                                 {'GOGC': 'off', 'GOMEMLIMIT': '1GiB', 'GODEBUG': 'gctrace=1',
                                  'GOMAXPROCS': '8', 'GC_INTERVAL_SEC': '0'}.items()})
+                    # bridge kinds: reverse-truss settings from state/variant.json
+                    env.update({k: {'name': k, 'value': str(v)} for k, v in SPEC.get('service_env', {}).items()})
                     c['env'] = list(env.values())
         elif doc['kind'] == 'Service' and name.startswith('wrk2api-'):
             doc['spec']['type'] = 'NodePort'

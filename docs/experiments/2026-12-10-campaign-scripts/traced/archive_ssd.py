@@ -6,7 +6,7 @@ Skipped when /storage shares the SSD's filesystem (moving would free nothing).""
 import getpass, json, os, shutil, sys
 from pathlib import Path
 root = Path('/var/lib/blueprint/ssd').resolve()
-archive = Path('/storage') / getpass.getuser() / 'ssd-archive'
+archive = Path('/storage') / (os.environ.get('SUDO_USER') or getpass.getuser()) / 'ssd-archive'   # runs under sudo
 active = set(json.loads(os.environ['BLUEPRINT_ACTIVE_PODS']))
 assert len(active) > 10, 'refusing: active pod list looks empty'
 if not root.is_dir():

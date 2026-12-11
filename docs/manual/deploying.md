@@ -52,8 +52,8 @@ be the paper's configuration. The settings live in
 manifests identical to the campaign's, apart from namespace, labels, image digests and NodePort.
 
 A deployment is not a measurement: the sweeps (a fresh deployment per load point, seeding, settle,
-prefill, warmup, measurement and stop rules) are driven by the controllers in
-[`docs/experiments/2026-12-10-campaign-scripts`](../experiments/2026-12-10-campaign-scripts).
+prefill, warmup, measurement and stop rules) are run by the campaign controllers. To rerun them,
+see [Reproducing the paper's results](reproducing.md).
 
 ## Any cluster size
 
