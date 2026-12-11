@@ -1,0 +1,56 @@
+Social Network fresh-state SSD/NUMA ramp — 10 December 2026
+POISSON CAMPAIGN (copied from socialnet-ssd-ramp-20261210 at 2026-12-10T20:10Z): identical except
+point warmup + measurement use wrk2 -D exp (see WRK_GENERATOR in state/controller.py).
+
+
+This is a cluster-specific diagnostic campaign, not a portable installer.
+Repository: /users/tomislav/blueprint-bridges, storage implementation 4893275f.
+See protocol.json and state/current-provenance.json for the exact workload,
+source hashes, measurement windows and stop rule. Image digests are in manifest/.
+The source application is the same uncapped ComposePost implementation used in
+the previous NUMA investigation. The historical snbd name does not imply a cap.
+
+state/run.py creates fresh pods and SSD directories at every load point,
+configures Redis snapshots off, seeds Reed98, settles, prefills, verifies the
+prefill, warms at the target rate, and measures for 180 seconds. The client uses
+200 connections and 20 threads at every measured rate. Redis CPU affinity is
+provided by the normal generated startup wrapper, not post-start taskset.
+
+state/controller.py is adapted from the earlier diagnostic controller. The
+supported reproduction entrypoint for this campaign is state/run.py; do not use
+the controller's old standalone prepare action, which references an earlier
+build. Manifest preparation already applied the common benchmark_storage helper.
+Every deploy repeats SSD preflight and actual pod-init verification.
+
+Workers node-0 through node-9 must be reachable over SSH with passwordless sudo.
+The namespace is dsb-ssd-ramp; the entry NodePort is 23231. These are dedicated to
+this experiment. Other workload pods must be stopped to avoid interference.
+The runner only replaces the manifests in its experiment namespace. It refuses
+to overwrite a trial directory. Never rerun into the original results directory.
+
+To reproduce: copy manifest/, state/, protocol.json and this file into a NEW
+root; review namespace, NodePort, repository and node constants in controller.py
+and the manifests before use. Activate the repository .venv, then run:
+  python NEW_ROOT/state/run.py --prefix sweep
+The controller infers NEW_ROOT from its own location. To repeat a selected point:
+  python NEW_ROOT/state/run.py --prefix repeat2 --rates 2000
+All data is fresh for that point too. The label must not already exist.
+
+Host counters run every 1 second; cgroup counters every 100 ms. Home Redis CPU,
+scheduler and NUMA counters are recorded, plus perf stat and migration events.
+All worker diagnostic logs are in /run/blueprint-ssd-ramp (verified tmpfs).
+Only head-node HTTP traffic is captured; full packets go to the same tmpfs.
+Capture is stopped and copied to persistent results AFTER timed load; SHA256
+is verified before removing the RAM copy. No packet writes share database media.
+
+After a trial is complete, during setup for another point or after the campaign:
+  python NEW_ROOT/state/analyze_ramp.py
+This preserves wrk throughput, latency and failures for every completed trial.
+The strict HTTP decoder is only supplementary: unsupported framing or dropped
+packets disable that trial's wire timeline without discarding the wrk result.
+Plots show individual measured values and one-second windows; no smoothing,
+outlier rejection or replacement of bad trials is performed.
+
+Raw pcaps, generated manifests, application logs, host/pod counters and workload
+stdout remain here. Reports contain small CSV/JSON outputs and PNG/PDF figures.
+Analysis on the load-generator head is kept outside measured load windows.

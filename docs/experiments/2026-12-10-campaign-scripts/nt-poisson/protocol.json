@@ -1,0 +1,77 @@
+{
+  "application": "Social Network upstream-matching uncapped ComposePost",
+  "tracing": "disabled, same image digests as prior NUMA investigation",
+  "rates": [
+    2000,
+    2200,
+    2400,
+    2600,
+    2800,
+    3000,
+    3200,
+    3400,
+    3600,
+    3800,
+    4000,
+    4200,
+    4400,
+    4600,
+    4800,
+    5000,
+    5200,
+    5400,
+    5600,
+    5800,
+    6000,
+    6200,
+    6400,
+    6600,
+    6800,
+    7000,
+    7200,
+    7400,
+    7600,
+    7800,
+    8000
+  ],
+  "fresh_deployment_per_rate": true,
+  "seed_graph": "socfb-Reed98: 962 users, 37624 edges",
+  "settle": {
+    "rps": 100,
+    "seconds": 30
+  },
+  "prefill": {
+    "rps": 800,
+    "seconds": 231,
+    "minimum_posts_per_posting_user": 128
+  },
+  "point_warmup_seconds": 30,
+  "measurement_seconds": 180,
+  "workload_seed": 1001,
+  "connections": 200,
+  "threads": 20,
+  "redis_snapshots": "off, matching prior diagnostic controls",
+  "ssd": "default verified per-pod mounts",
+  "numa": "default Redis startup affinity",
+  "host_sampling_seconds": 1,
+  "cgroup_sampling_seconds": 0.1,
+  "capture": "head-node full HTTP only; /run tmpfs; persist after measured load",
+  "stop_rule": "first point below 85% completed/offered, above 1% HTTP errors, or changed pod identity/restarts",
+  "replications": "after sweep, repeat 2000 RPS and examine knee points; report every attempt, no filtering or smoothing",
+  "followup_rule": {
+    "baseline_repeats": {
+      "rate": 2000,
+      "additional_fresh_trials": 2,
+      "seed": 1001
+    },
+    "near_capacity_repeat": {
+      "selection": "first ascending point completing less than 98% of offered load; if none, highest measured rate",
+      "additional_fresh_trials": 1,
+      "seed": 1001
+    },
+    "purpose": "fresh-run repeatability of the baseline and load-delivery knee; no replacement of initial results"
+  },
+  "arrival_process": "Poisson: wrk2 -D exp (exponential gaps per connection) for point warmup and measurement; settle/prefill unchanged fixed schedule",
+  "supersedes_reason": "Fixed-interval campaign socialnet-ssd-ramp-20261210 phase-locked connections into rate-dependent bursts; median tracked burst alignment, not load",
+  "rate_order_note": "User 2026-12-10T20:17Z: restart 200 RPS steps from 2000 until saturation. exp-02000 (completed under the first ordering) is reused via --resume; aborted-deploy-exp-02400 holds only a preflight file from the stopped first ordering."
+}

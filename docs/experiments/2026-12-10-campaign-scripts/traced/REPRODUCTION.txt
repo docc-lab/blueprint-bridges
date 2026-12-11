@@ -1,0 +1,11 @@
+Social Network Poisson ramp, VANILLA tracing (v) — 10 December 2026
+
+Same protocol as /storage/tomislav/socialnet-ssd-ramp-poisson-20261210 (no tracing): fresh pods and
+SSD dirs per point, Redis NUMA startup affinity, Redis snapshots off, Reed98 seed, settle, prefill
+(>=128 posts/user), 30 s warmup + 180 s measurement with wrk2 -D exp, 200 conns / 20 threads.
+Differences: traced build (state/variant.json), collector/Jaeger/Elasticsearch deployed and
+re-created every point, collector metrics saved before/after each measurement, stop rule adds
+p99 > 1 s. Placement file identical to the no-tracing build (anti-affinity layout).
+
+Entry point:  python state/run.py --prefix v --rates 1600,1800,...,8000
+Analysis:     python state/analyze_ramp.py

@@ -1,0 +1,84 @@
+{
+  "application": "Social Network upstream-matching (snbounded, docker_v_es_bd), VANILLA OpenTelemetry tracing",
+  "tracing": {
+    "kind": "v",
+    "variant": "v-es-bdpois1210",
+    "build": "build_v_pois1210",
+    "build_command": "IMAGE_TAG=pois1210 utils/build_deploy_dsb.sh -s docker_v_es_bd -n v_pois1210 --extra pois1210 --gc natural --collector passthrough --anti-affinity --wrk2api-deploy"
+  },
+  "rates": [
+    1600,
+    1800,
+    2000,
+    2200,
+    2400,
+    2600,
+    2800,
+    3000,
+    3200,
+    3400,
+    3600,
+    3800,
+    4000,
+    4200,
+    4400,
+    4600,
+    4800,
+    5000,
+    5200,
+    5400,
+    5600,
+    5800,
+    6000,
+    6200,
+    6400,
+    6600,
+    6800,
+    7000,
+    7200,
+    7400,
+    7600,
+    7800,
+    8000
+  ],
+  "fresh_deployment_per_rate": true,
+  "seed_graph": "socfb-Reed98: 962 users, 37624 edges",
+  "settle": {
+    "rps": 100,
+    "seconds": 30
+  },
+  "prefill": {
+    "rps": 800,
+    "seconds": 231,
+    "minimum_posts_per_posting_user": 128
+  },
+  "point_warmup_seconds": 30,
+  "measurement_seconds": 180,
+  "workload_seed": 1001,
+  "connections": 200,
+  "threads": 20,
+  "redis_snapshots": "off, matching prior diagnostic controls",
+  "ssd": "default verified per-pod mounts",
+  "numa": "default Redis startup affinity",
+  "host_sampling_seconds": 1,
+  "cgroup_sampling_seconds": 0.1,
+  "capture": "head-node full HTTP only; /run tmpfs; persist after measured load",
+  "stop_rule": "completed <85% of offered, HTTP errors >1%, pod restart, or p99 >1 s",
+  "replications": "after sweep, repeat 2000 RPS and examine knee points; report every attempt, no filtering or smoothing",
+  "followup_rule": {
+    "baseline_repeats": {
+      "rate": 2000,
+      "additional_fresh_trials": 2,
+      "seed": 1001
+    },
+    "near_capacity_repeat": {
+      "selection": "first ascending point completing less than 98% of offered load; if none, highest measured rate",
+      "additional_fresh_trials": 1,
+      "seed": 1001
+    },
+    "purpose": "fresh-run repeatability of the baseline and load-delivery knee; no replacement of initial results"
+  },
+  "arrival_process": "Poisson: wrk2 -D exp (exponential gaps per connection) for point warmup and measurement; settle/prefill unchanged fixed schedule",
+  "trace_pipeline": "SDK -> per-node otelcol DaemonSet (node-1..8, passthrough: otlp->batch->otlp, 1 CPU/4Gi) -> Jaeger (24 CPU) -> Elasticsearch 7.17 (8 CPU, 4g heap, fresh SSD dir per point) on node-9; real-work store tuning",
+  "baseline": "no-tracing curve: /storage/tomislav/socialnet-ssd-ramp-poisson-20261210 (same placement, Go settings, protocol)"
+}

@@ -1,0 +1,2 @@
+{"kind": "v", "variant": "v-es-bdpois1210", "build": "build_v_pois1210",
+ "build_command": "IMAGE_TAG=pois1210 utils/build_deploy_dsb.sh -s docker_v_es_bd -n v_pois1210 --extra pois1210 --gc natural --collector passthrough --anti-affinity --wrk2api-deploy"}
