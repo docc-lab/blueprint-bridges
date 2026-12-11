@@ -40,6 +40,9 @@ HEAD_IP = CLUSTER.get('head_ip', '10.10.1.1')
 REGISTRY = CLUSTER.get('registry', '10.10.1.1:30000')
 CAPTURE_INTERFACE = CLUSTER.get('capture_interface', 'vxlan.calico')
 COLLECTOR_NODES = CLUSTER.get('collector_nodes', [f'node-{i}' for i in range(1, 9)])
+# The interface carrying each node's Kubernetes address, discovered by reproduce.sh (NIC counters
+# are read from it); the reference cluster's otherwise.
+NICS = SPEC.get('nics') or {n: 'enp94s0f1' for n in NODES}
 ADAPTED = bool(CLUSTER)   # placement and trace-store sizes come from the build (--paper --adapt)
 
 
@@ -70,6 +73,13 @@ def run(argv, **kwargs):
 def ssh(node, command, **kwargs):
     return run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', NODES[node], command],
                capture_output=True, text=True, timeout=kwargs.pop('timeout', 90), **kwargs).stdout
+
+
+def pod_pids_command(pod):
+    """Shell that prints the PIDs of a pod's processes on its node, whatever the pod's QoS class and
+    the kubelet's cgroup driver: every process whose cgroup path names the pod's UID."""
+    uid = pod['metadata']['uid']
+    return f"grep -l -s -e pod{uid.replace('-', '_')} -e pod{uid} /proc/[0-9]*/cgroup | cut -d/ -f3"
 
 
 def pods():
@@ -131,7 +141,8 @@ def prepare():
         'go': run(['go', 'version'], capture_output=True, text=True).stdout.strip(),
         'app': 'upstream-matching snbounded (uncapped despite historical name)',
         'tracing': 'disabled; idle collector and trace-store resources omitted',
-        'application_cpu': 8, 'gomaxprocs': 8, 'gogc': 'off', 'gomemlimit': '1GiB',
+        'application_cpu': 'fitted to the cluster (see the manifests)' if ADAPTED else 8,
+        'gomaxprocs': 'from each CPU limit' if ADAPTED else 8, 'gogc': 'off', 'gomemlimit': '1GiB',
         'manifest_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in MANIFEST.glob('*.yaml')},
     })
     status(stage='prepared', images=len(images))
@@ -229,9 +240,7 @@ def deploy(label, redis_save, redis_cpu=None):
     if redis_cpu is not None:
         p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
         node = node_index(p['spec']['nodeName'])
-        uid = p['metadata']['uid'].replace('-', '_')
-        group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
-        pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
+        pid = ssh(node, f'for p in $({pod_pids_command(p)}); do if [ "$(cat /proc/$p/comm 2>/dev/null)" = redis-server ]; then echo $p; fi; done').strip()
         assert pid.isdigit(), pid
         applied = ssh(node, f'sudo taskset -pc {int(redis_cpu)} {pid}')
         write(directory / 'redis-affinity.json', {'node':node, 'pid':int(pid), 'cpu':int(redis_cpu), 'applied':applied})
@@ -256,7 +265,7 @@ def start_samplers(label):
             run(['scp', '-q', ROOT / 'state' / name, f'{NODES[node]}:{REMOTE}/{name}'])
         # Each run writes separate logs. Only our PID files are used when stopping.
         script = f'''rm -f /run/blueprint-ssd-ramp/stop
-nohup sudo -n bash {REMOTE}/spikediag_sampler.sh 600 1 >{REMOTE}/sampler.stderr 2>&1 < /dev/null &
+nohup sudo -n bash {REMOTE}/spikediag_sampler.sh 600 1 {shlex.quote(NICS[NODES[node]])} >{REMOTE}/sampler.stderr 2>&1 < /dev/null &
 echo $! > {REMOTE}/sampler.pid
 nohup sudo -n python3 {REMOTE}/spikediag_fastcg.py 600 0.1 >{REMOTE}/fastcg.stderr 2>&1 < /dev/null &
 echo $! > {REMOTE}/fastcg.pid
@@ -266,14 +275,12 @@ echo $! > {REMOTE}/fastcg.pid
     list(ThreadPoolExecutor(max_workers=len(NODES)).map(start, range(len(NODES))))
     p = next(p for p in pods()['items'] if p['metadata']['name'].startswith('hometimeline-cache-'))
     node = node_index(p['spec']['nodeName'])
-    uid = p['metadata']['uid'].replace('-', '_')
-    group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
-    pid = ssh(node, f'for p in $(sudo cat {group}/*/cgroup.procs); do if [ "$(cat /proc/$p/comm)" = redis-server ]; then echo $p; fi; done').strip()
+    pid = ssh(node, f'for p in $({pod_pids_command(p)}); do if [ "$(cat /proc/$p/comm 2>/dev/null)" = redis-server ]; then echo $p; fi; done').strip()
     assert pid.isdigit(), pid
     run(['scp', '-q', ROOT / 'state/redis_cpu_sampler.py', f'{NODES[node]}:{REMOTE}/redis_cpu_sampler.py'])
     ssh(node, f'nohup sudo -n python3 {REMOTE}/redis_cpu_sampler.py {pid} > {REMOTE}/redis-cpu.txt 2>&1 < /dev/null &')
     perf_start = ssh(node, f'''date +%s.%N
-nohup sudo -n timeout -s INT 300 perf stat -x, -I 1000 -e task-clock,cycles,instructions,cache-references,cache-misses,context-switches,cpu-migrations,page-faults -t {pid} > {REMOTE}/redis-perf.stdout 2> {REMOTE}/redis-perf.csv < /dev/null &
+nohup sudo -n timeout -s INT 300 perf stat -x, -I 1000 -e {PERF_EVENTS} -t {pid} > {REMOTE}/redis-perf.stdout 2> {REMOTE}/redis-perf.csv < /dev/null &
 echo $! > {REMOTE}/redis-perf.pid''').strip()
     write(ROOT / label / 'redis-perf-start.json', {'node':node, 'pid':int(pid), 'epoch':float(perf_start)})
     migrate_anchor = ssh(node, f'''python3 -c 'import time; print(time.time(), time.monotonic())'
@@ -363,14 +370,18 @@ def save_logs(directory):
 
 def nic_snapshot(path):
     def one(node):
-        text = ssh(node, 'sudo ethtool -S enp94s0f1')
+        try:
+            text = ssh(node, f'sudo ethtool -S {shlex.quote(NICS[NODES[node]])}')
+        except subprocess.SubprocessError as error:   # diagnostics: never abort a measured point
+            return NODES[node], {'error': repr(error), 'stderr': getattr(error, 'stderr', None)}
         values = {}
         for line in text.splitlines():
             key, sep, value = line.strip().partition(':')
             if sep and value.strip().isdigit():
                 values[key] = int(value)
         return NODES[node], values
-    write(path, {'at': now(), 'nodes': dict(ThreadPoolExecutor(max_workers=len(NODES)).map(one, range(len(NODES))))})
+    write(path, {'at': now(), 'interfaces': NICS,
+                 'nodes': dict(ThreadPoolExecutor(max_workers=len(NODES)).map(one, range(len(NODES))))})
 
 
 def redis_snapshot(directory, tag):
@@ -384,12 +395,11 @@ def redis_snapshot(directory, tag):
         if not p['metadata']['name'].startswith(('hometimeline-service-', 'hometimeline-cache-')):
             continue
         node = node_index(p['spec']['nodeName'])
-        uid = p['metadata']['uid'].replace('-', '_')
-        group = '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod' + uid + '.slice'
-        command = f'p=$(sudo cat {group}/*/cgroup.procs | head -1); sudo cat /proc/$p/net/snmp /proc/$p/net/netstat'
+        pids = pod_pids_command(p)
+        command = f'p=$({pids} | head -1); sudo cat /proc/$p/net/snmp /proc/$p/net/netstat'
         (directory / (p['metadata']['name'].split('-nt-es-')[0] + f'-tcp-{tag}.txt')).write_text(ssh(node, command))
         if p['metadata']['name'].startswith('hometimeline-cache-'):
-            command = f'''for p in $(sudo cat {group}/*/cgroup.procs); do
+            command = f'''for p in $({pids}); do
 if [ "$(cat /proc/$p/comm)" = redis-server ]; then
 echo PID=$p
 sudo cat /proc/$p/status /proc/$p/sched /proc/$p/numa_maps /proc/$p/stat
@@ -445,9 +455,83 @@ def measure(label, rates, seconds, seed, point_warmup=0, connections=None, captu
     status(stage='phase-complete', phase=label)
 
 
+PERF_EVENTS = 'task-clock,cycles,instructions,cache-references,cache-misses,context-switches,cpu-migrations,page-faults'
+
+
+def rehearse():
+    """Run every kind of node command a sweep uses, once, on every node, before anything is built
+    or deployed, so that a cluster that differs from the reference one fails here, within a
+    minute, instead of at the first measured point. Its own outputs go to REMOTE/rehearsal/; the
+    samplers write there too, never to the files a sweep uses."""
+    user, group = getpass.getuser(), grp.getgrgid(os.getgid()).gr_name
+    test = f'{REMOTE}/rehearsal'
+    placed = json.loads(run(['kubectl', 'get', 'pods', '-A', '-o', 'json'], capture_output=True, text=True).stdout)['items']
+
+    def on(node):
+        name, nic = NODES[node], NICS[NODES[node]]
+        results = []
+
+        def check(what, command, ok=lambda out: True, local=None):
+            argv = [str(x) for x in (local or ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', name, command])]
+            try:
+                r = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+                passed = r.returncode == 0 and ok(r.stdout)
+                detail = '' if passed else f'exit {r.returncode}: ' + ' | '.join((r.stderr + r.stdout).strip().splitlines()[-3:])
+            except subprocess.TimeoutExpired:
+                passed, detail = False, 'timed out after 60 s'
+            results.append({'node': name, 'check': what, 'command': command or ' '.join(argv),
+                            'ok': passed, 'detail': detail})
+            return passed
+
+        counters = lambda out: any(v.strip().isdigit() for l in out.splitlines() for v in l.split(':')[1:])
+        check('passwordless sudo', 'sudo -n true')
+        check('python3 and gzip', 'command -v python3 && command -v gzip')
+        check(f'NIC counters (ethtool -S {nic}, the interface with the node\'s Kubernetes address)',
+              f'sudo -n ethtool -S {shlex.quote(nic)}', counters)
+        if check('working directory', f'sudo -n install -d -o {user} -g {group} {REMOTE} {test}'):
+            for script in ('spikediag_sampler.sh', 'spikediag_fastcg.py'):
+                check(f'copy {script}', '', local=['scp', '-q', ROOT / 'state' / script, f'{name}:{test}/{script}'])
+            check(f'kernel sampler (reads /sys/class/net/{nic})',
+                  f'sudo -n env SPIKEDIAG_OUT={test}/sampler.txt SPIKEDIAG_STOP={test}/stop timeout 20 '
+                  f'bash {test}/spikediag_sampler.sh 2 1 {shlex.quote(nic)} && grep "^nic " {test}/sampler.txt | head -1',
+                  lambda out: len(out.split()) == 8)
+            check('pod cgroups (cgroup v2, systemd driver: /sys/fs/cgroup/kubepods.slice)',
+                  'test -d /sys/fs/cgroup/kubepods.slice')
+            check('cgroup sampler',
+                  f'sudo -n env SPIKEDIAG_OUT={test}/fastcg.txt SPIKEDIAG_STOP={test}/stop timeout 20 '
+                  f'python3 {test}/spikediag_fastcg.py 1 0.1 && test -s {test}/fastcg.txt')
+            pod = next((p for p in placed if p['spec'].get('nodeName') == name and p['status'].get('phase') == 'Running'), None)
+            if pod:
+                check(f"pod process lookup ({pod['metadata']['namespace']}/{pod['metadata']['name']})",
+                      pod_pids_command(pod) + ' | head -1', lambda out: out.strip().isdigit())
+            if node and not check('perf installed', 'command -v perf'):
+                results[-1]['detail'] = 'perf is not installed (reproduce.sh --install-tools installs it on every node)'
+            elif node:   # Redis runs on a worker; perf samples it there
+                check('perf counters', f'sleep 5 & t=$!; sudo -n timeout -s INT 2 perf stat -x, -I 1000 -e {PERF_EVENTS} -t $t '
+                      '2>&1 >/dev/null | grep -c task-clock', lambda out: out.strip().isdigit() and int(out) > 0)
+                check('perf tracepoint migrate:mm_migrate_pages',
+                      f'sudo -n perf record --clockid CLOCK_MONOTONIC -e migrate:mm_migrate_pages -c 100 -o {test}/migrate.data '
+                      f'-- sleep 0.2 && sudo -n perf script -i {test}/migrate.data >/dev/null')
+                check('findmnt and lsblk (SSD checks)', 'command -v findmnt && command -v lsblk')
+            if not node:
+                check(f'packet capture (tcpdump -i {CAPTURE_INTERFACE})',
+                      f'sudo -n timeout -s INT 2 tcpdump -i {shlex.quote(CAPTURE_INTERFACE)} -s 0 -B 8192 -U '
+                      f'-w {test}/capture.pcap "tcp port 2000"; test -s {test}/capture.pcap')
+        return results
+
+    results = [r for rs in ThreadPoolExecutor(max_workers=len(NODES)).map(on, range(len(NODES))) for r in rs]
+    write(ROOT / 'rehearsal.json', results)
+    failed = [r for r in results if not r['ok']]
+    for r in failed:
+        print(f"  {r['node']}: {r['check']} failed\n      command: {r['command']}\n      {r['detail']}", flush=True)
+    print(f'rehearsal: {len(results) - len(failed)} of {len(results)} checks passed on {len(NODES)} nodes', flush=True)
+    if failed:
+        sys.exit(1)
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('action', choices=['prepare', 'deploy', 'measure', 'teardown'])
+    ap.add_argument('action', choices=['prepare', 'deploy', 'measure', 'teardown', 'rehearse'])
     ap.add_argument('--label', default='scout')
     ap.add_argument('--redis-save', default='off')
     ap.add_argument('--rates', default='500,1000,2000,3000,4000,5000,6000,7000,8000')
@@ -458,7 +542,9 @@ if __name__ == '__main__':
     ap.add_argument('--redis-cpu', type=int)
     ap.add_argument('--capture-snaplen', type=int)
     a = ap.parse_args()
-    if a.action == 'prepare':
+    if a.action == 'rehearse':
+        rehearse()
+    elif a.action == 'prepare':
         prepare()
     elif a.action == 'deploy':
         deploy(a.label, a.redis_save, a.redis_cpu)

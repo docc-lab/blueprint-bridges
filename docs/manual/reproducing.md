@@ -100,7 +100,9 @@ The script does the following:
    * `node-0` … `node-9` are present and Ready, and the workers have 40 CPUs each;
    * SSH and sudo reach every node, `perf` is on every worker and `tcpdump` on the head;
    * storage is in SSD mode and wrk2 is installed;
-   * the results directory is new;
+   * the results directory holds no measurements. A directory from an attempt that stopped
+     before measuring anything (a failed check, rehearsal, build or first deployment) is reused:
+     repeat the same command. Its point directories are moved to `earlier-attempts/`;
    * the cluster is free. Leftover Blueprint deployments are removed: an earlier one-shot
      deployment in `default`, or a sweep in any namespace that finished, failed or has been idle
      for an hour. Their full definitions are saved first to `<results-dir>/logs/removed/`, so
@@ -109,19 +111,28 @@ The script does the following:
      any non-Blueprint workload requests CPU. Nothing else is touched: not the registry, NFS,
      dashboards or other people's workloads, and no namespace is deleted.
      (`utils/cluster_cleanup.py --target dsb-ssd-ramp --check-only` shows what would happen.)
-2. **Builds** the variant with the paper's settings:
+2. **Describes the cluster and rehearses** the sweep. Each node's network interface is the one
+   carrying its Kubernetes address; it is recorded in `state/variant.json`, and NIC counters are
+   read from it. Then every kind of node command the sweep runs is run once on every node:
+   passwordless sudo, NIC counters, both samplers, the pod cgroup layout and pod process lookup,
+   `perf` counters and the page-migration tracepoint on the workers, and the packet capture on
+   the head. The rehearsal takes under a minute and changes nothing a sweep uses. A failure names
+   the node, the check, the command and its error (all checks: `rehearsal.json`), before
+   anything is built or deployed.
+3. **Builds** the variant with the paper's settings:
    `utils/build_deploy_dsb.sh -s docker_<kind>_es_bd -n <kind>_repro --extra repro --paper`. The
    images go to the cluster registry; nothing is deployed yet. `--paper` is described in
    [The paper configuration](deploying.md#the-paper-configuration). Its manifests are identical to
    the campaign's, apart from names, image digests and the NodePort.
-3. **Creates the results directory:**
+4. **Completes the results directory:**
    * the campaign controller, in `state/`;
-   * the variant description, `state/variant.json`;
+   * the variant description, `state/variant.json` (on another cluster, where the build placed
+     the collectors is added now);
    * the protocol, `protocol.json`;
    * `reproduction.json`, with the git commit, whether the working tree had changes, and the wrk
      version.
-4. **Prepares** the manifests: pins every image by digest, and sets the namespace and the NodePort.
-5. **Sweeps** the offered load upwards in 200 req/s steps: from 2,000 req/s for `nt`, from 1,600
+5. **Prepares** the manifests: pins every image by digest, and sets the namespace and the NodePort.
+6. **Sweeps** the offered load upwards in 200 req/s steps: from 2,000 req/s for `nt`, from 1,600
    for the traced variants. It stops when a stop rule fires (below).
 
 Options:
@@ -262,6 +273,7 @@ What adapts to the cluster:
 | Nodes | `node-0` … `node-9` | any names and number. The head is the node at the registry's address (`BLUEPRINT_REGISTRY`, default `10.10.1.1`), or this machine; the workers are every other Ready node. |
 | Collectors | `node-1` … `node-8` | every node that runs an application service |
 | Head packet capture | interface `vxlan.calico` | `vxlan.calico` if present, else `any` |
+| NIC counters | the interface carrying each node's Kubernetes address (`enp94s0f1` on the reference cluster) | the same, discovered per node |
 | Storage | verified SSD, required | SSD if set up, otherwise allowed off with a warning |
 
 Requirements are otherwise the same: the head runs this script with `kubectl`, SSH and sudo reach
@@ -428,6 +440,8 @@ are kept. To continue:
 |---|---|
 | `this is not the reference cluster` | Node names, readiness or CPU counts differ from ten c220g5 nodes. Use `--any-cluster` to run with settings fitted to this cluster. |
 | `perf is missing on node-N`, `tcpdump is missing` | Rerun with `--install-tools`. |
+| `the rehearsal failed` | A node lacks something the sweep uses; each failed check is listed with its node, command and error (all checks: `rehearsal.json`). Fix it on that node and repeat the same command; the directory is reused. Nothing was built or deployed. |
+| `<dir> holds measurements` | Choose a new results directory, or `--resume` the sweep in it. |
 | `other workloads requesting CPU` | Non-Blueprint pods outside the system namespaces request CPU (listed above the error). They would compete with the measurement; stop them, or move them off the cluster, and rerun. |
 | `<namespace>: left alone, ... a sweep may be running there` | A sweep's pods or progress note are under an hour old. Wait for it to finish (it then marks itself finished and is removed automatically). If you know nothing is running there, `kubectl delete namespace <namespace>`. |
 | Pods stay Pending, `Insufficient cpu` in `<point>/deploy-failure/events.txt` | A workload started after the build holds CPU on that node, so the plan no longer fits. `kubectl describe node <node>` lists every pod on it with its request; stop the newcomer and `--resume`. |

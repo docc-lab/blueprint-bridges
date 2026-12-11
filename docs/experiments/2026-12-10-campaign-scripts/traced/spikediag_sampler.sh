@@ -17,12 +17,14 @@
 #   vm <pgmajfault compact_stall allocstall_normal allocstall_movable thp_fault_alloc pswpin pswpout>
 #   disk <dev>=<reads,read_ms,writes,write_ms,io_ms,weighted_ms> ...                 sd*/nvme* whole disks
 #
-# usage (on the node): spikediag_sampler.sh [DURATION_S] [INTERVAL_S]
+# usage (on the node): spikediag_sampler.sh [DURATION_S] [INTERVAL_S] [INTERFACE]
 DURATION=${1:-7200}; INTERVAL=${2:-0.5}
 # RetCtx (2026-11-09): /var/tmp, not /dev/shm: systemd-logind (RemoveIPC=yes) deletes a user's /dev/shm files
 # 10 s after the user is fully logged out, which lost three sampler files of the first instrumented run.
-OUT=/run/blueprint-ssd-ramp/sampler.txt; STOP=/run/blueprint-ssd-ramp/stop
-IF=$(ip -o -4 addr | awk '$4 ~ /^10\.10\.1\./{print $2; exit}')
+OUT=${SPIKEDIAG_OUT:-/run/blueprint-ssd-ramp/sampler.txt}; STOP=${SPIKEDIAG_STOP:-/run/blueprint-ssd-ramp/stop}
+# The NIC: the controller passes the interface carrying the node's Kubernetes address (reproduce.sh
+# discovers it); the reference cluster's experiment network otherwise.
+IF=${3:-$(ip -o -4 addr | awk '$4 ~ /^10\.10\.1\./{print $2; exit}')}
 rm -f "$STOP"
 end=$(( $(date +%s) + DURATION ))
 {

@@ -12,7 +12,8 @@ import time
 
 DURATION = float(sys.argv[1]) if len(sys.argv) > 1 else 7200
 INTERVAL = float(sys.argv[2]) if len(sys.argv) > 2 else 0.01
-OUT, STOP = '/run/blueprint-ssd-ramp/fastcg.txt', '/run/blueprint-ssd-ramp/stop'  # not /dev/shm (logind RemoveIPC)
+OUT = os.environ.get('SPIKEDIAG_OUT', '/run/blueprint-ssd-ramp/fastcg.txt')
+STOP = os.environ.get('SPIKEDIAG_STOP', '/run/blueprint-ssd-ramp/stop')  # not /dev/shm (logind RemoveIPC)
 PATTERNS = ['/sys/fs/cgroup/kubepods.slice/kubepods-pod*.slice/cpu.stat',
             '/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod*.slice/cpu.stat']
 

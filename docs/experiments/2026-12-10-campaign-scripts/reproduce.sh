@@ -13,10 +13,12 @@ usage() {
 cat <<'EOF'
 Usage: reproduce.sh <nt|v|pb|cgpb|sb> <results-dir> [options]
 
-Builds the variant with the paper's settings (build_deploy_dsb.sh --paper), creates a results
-directory with the campaign controller, and runs the load sweep: a fresh deployment per load
+Checks the cluster and removes leftover Blueprint deployments, rehearses every node command the
+sweep uses (under a minute, before anything is built), builds the variant with the paper's
+settings (build_deploy_dsb.sh --paper), and runs the load sweep: a fresh deployment per load
 point, seeding, settle, prefill, 30 s warmup and 180 s measurement with Poisson arrivals, rising
-in 200 req/s steps until a stop rule fires.
+in 200 req/s steps until a stop rule fires. A results directory in which nothing was measured
+yet is reused, so after a failure the same command can simply be repeated.
 
 Options:
   --any-cluster   Run on a cluster other than the reference one: the same settings and protocol,
@@ -155,7 +157,17 @@ if [ "$STORAGE" != ssd ]; then
 fi
 command -v wrk >/dev/null || die "wrk not installed (utils/setup_environment.sh builds it)"
 if [ -e "$ROOT" ] && [ "$RESUME" = 0 ]; then
-  die "$ROOT exists; choose a new results directory (or --resume an interrupted sweep there)"
+  # An attempt that stopped before measuring anything (a failed check, rehearsal, build or first
+  # deployment) is repeated in the same directory; its point directories are moved, not deleted,
+  # to earlier-attempts/. A directory with measurements is never reused.
+  compgen -G "$ROOT/*/rate-*/result.json" >/dev/null \
+    && die "$ROOT holds measurements; choose a new results directory (or --resume an interrupted sweep there)"
+  echo "   $ROOT exists but holds no measurements (an earlier attempt stopped before measuring): reusing it"
+  if compgen -G "$ROOT/${KIND}-[0-9]*" >/dev/null; then
+    ATTEMPT="$ROOT/earlier-attempts/$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "$ATTEMPT" && mv "$ROOT/${KIND}"-[0-9]* "$ATTEMPT/" || die "could not move the earlier attempt aside"
+    echo "   its point directories are now in $ATTEMPT"
+  fi
 fi
 [ "$RESUME" = 1 ] && [ ! -d "$ROOT/state" ] && die "--resume: $ROOT has no earlier sweep"
 if [ "$RESUME" = 1 ]; then
@@ -176,6 +188,54 @@ python3 utils/cluster_cleanup.py "${CLEAN[@]}" \
   || die "the cluster is not free (above)$([ "$CLEANUP" = 0 ] && echo '; without --no-cleanup, leftover Blueprint deployments are removed automatically')"
 
 if [ "$RESUME" = 0 ]; then
+  say "creating $ROOT"
+  mkdir -p "$ROOT/state" "$ROOT/logs"
+  for f in "$HERE/$CONTROLLER"/*; do
+    case "$f" in */__pycache__|*/REPRODUCTION.txt|*/protocol.json|*/variant.json) ;; *) cp "$f" "$ROOT/state/";; esac
+  done
+  cp "$HERE/$CONTROLLER/protocol.json" "$ROOT/protocol.json"
+  # The variant, its build, the arrival schedule, each node's network interface (the one carrying
+  # its Kubernetes address: NIC counters are read from it) and, on another cluster, that cluster:
+  # its nodes, head address and the interface the head's traffic is captured on. Where the build
+  # put the collectors is added after the build.
+  CAPTURE=any; ssh -o BatchMode=yes "$HEAD" 'ip link show vxlan.calico' >/dev/null 2>&1 && CAPTURE=vxlan.calico
+  python3 - "$VARIANT_FILE" "$ARRIVALS" "$ROOT/state/variant.json" "$ANY" "$CLUSTER_JSON" "$BUILD" "$CAPTURE" <<'PY' \
+    || die "could not describe the cluster (above)"
+import json, subprocess, sys
+source, arrivals, dest, any_cluster, cluster, build, capture = sys.argv[1:]
+d = json.load(open(source))
+d['arrivals'] = arrivals
+d['build'] = build
+c = json.loads(cluster)
+addresses = {n['metadata']['name']: next((a['address'] for a in n['status'].get('addresses', []) if a['type'] == 'InternalIP'), None)
+             for n in json.loads(subprocess.check_output(['kubectl', 'get', 'nodes', '-o', 'json']))['items']}
+nics = {}
+for name in c['nodes']:
+    out = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', name, 'ip -o -4 addr show'],
+                         capture_output=True, text=True, check=True).stdout
+    found = [f[1] for f in map(str.split, out.splitlines()) if len(f) > 3 and f[3].split('/')[0] == addresses.get(name)]
+    if not found:
+        sys.exit(f'  {name}: no interface carries its Kubernetes address {addresses.get(name)}')
+    nics[name] = found[0]
+d['nics'] = nics
+if any_cluster == '1':
+    c['capture_interface'] = capture
+    d['cluster'] = c
+json.dump(d, open(dest, 'w'), indent=2)
+print('   network interfaces: ' + ', '.join(f'{n} {i}' for n, i in nics.items()))
+PY
+fi
+
+# Every kind of node command the sweep uses, once on every node, before the long build: a node
+# that lacks something fails here within a minute, not at the first measured point.
+if grep -q "'rehearse'" "$ROOT/state/controller.py"; then
+  say "rehearsing the sweep's node commands on every node"
+  python3 "$ROOT/state/controller.py" rehearse > "$ROOT/logs/rehearsal.log" 2>&1 \
+    || { cat "$ROOT/logs/rehearsal.log" >&2; die "the rehearsal failed (above; details in $ROOT/rehearsal.json). Fix these on the nodes and run the same command again: the directory is reused"; }
+  echo "   $(tail -1 "$ROOT/logs/rehearsal.log")"
+fi
+
+if [ "$RESUME" = 0 ]; then
   ADAPT=(); [ "$ANY" = 1 ] && ADAPT=(--adapt)
   REUSE=(); [ "$SKIP_BUILD" = 1 ] && REUSE=(--skip-build)
   say "building $KIND with the paper settings${ADAPT:+, fitted to this cluster}${REUSE:+, reusing its images} (no deployment yet)"
@@ -186,41 +246,27 @@ fi
 [ -d "examples/dsb_sn/$BUILD/k8s" ] || die "no build at examples/dsb_sn/$BUILD"
 
 if [ "$RESUME" = 0 ]; then
-  say "creating $ROOT"
-  mkdir -p "$ROOT/state" "$ROOT/logs"
-  for f in "$HERE/$CONTROLLER"/*; do
-    case "$f" in */__pycache__|*/REPRODUCTION.txt|*/protocol.json|*/variant.json) ;; *) cp "$f" "$ROOT/state/";; esac
-  done
-  cp "$HERE/$CONTROLLER/protocol.json" "$ROOT/protocol.json"
-  # The variant, its build, the arrival schedule and, on another cluster, that cluster: its nodes,
-  # head address, the interface the head's traffic is captured on, and where the build put the
-  # collectors.
-  CAPTURE=any; ssh -o BatchMode=yes "$HEAD" 'ip link show vxlan.calico' >/dev/null 2>&1 && CAPTURE=vxlan.calico
-  python3 - "$VARIANT_FILE" "$ARRIVALS" "$ROOT/state/variant.json" "$ANY" "$CLUSTER_JSON" "examples/dsb_sn/$BUILD/k8s" "$BUILD" "$CAPTURE" <<'PY'
+  if [ "$ANY" = 1 ]; then
+    # Where the build put the collectors: the DaemonSet's node affinity (none for nt).
+    python3 - "$ROOT/state/variant.json" "examples/dsb_sn/$BUILD/k8s" <<'PY' || die "could not read the build's collector placement (above)"
 import json, sys, yaml
 from pathlib import Path
-source, arrivals, dest, any_cluster, cluster, k8s, build, capture = sys.argv[1:]
-d = json.load(open(source))
-d['arrivals'] = arrivals
-d['build'] = build
-if any_cluster == '1':
-    c = json.loads(cluster)
-    c['capture_interface'] = capture
-    # Where the build put the collectors: the DaemonSet's node affinity (none for nt).
-    collectors = []
-    for path in sorted(Path(k8s).glob('otelcol-*.yaml')):
-        doc = yaml.safe_load(path.read_text())
-        if not doc or doc.get('kind') != 'DaemonSet':
-            continue   # the collector's Service, ConfigMap, ...
-        terms = doc['spec']['template']['spec']['affinity']['nodeAffinity'][
-            'requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
-        collectors = terms[0]['matchExpressions'][0]['values']
-    if not collectors and json.load(open(source))['kind'] != 'nt':
-        sys.exit(f'no collector DaemonSet with node affinity in {k8s}: was it built with --paper --adapt?')
-    c['collector_nodes'] = collectors
-    d['cluster'] = c
+dest, k8s = sys.argv[1:]
+d = json.load(open(dest))
+collectors = []
+for path in sorted(Path(k8s).glob('otelcol-*.yaml')):
+    doc = yaml.safe_load(path.read_text())
+    if not doc or doc.get('kind') != 'DaemonSet':
+        continue   # the collector's Service, ConfigMap, ...
+    terms = doc['spec']['template']['spec']['affinity']['nodeAffinity'][
+        'requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms']
+    collectors = terms[0]['matchExpressions'][0]['values']
+if not collectors and d['kind'] != 'nt':
+    sys.exit(f'no collector DaemonSet with node affinity in {k8s}: was it built with --paper --adapt?')
+d['cluster']['collector_nodes'] = collectors
 json.dump(d, open(dest, 'w'), indent=2)
 PY
+  fi
   python3 - "$ROOT" "$KIND" "$RATES" "$ARRIVALS" "$ANY" <<'PY'
 import json, subprocess, sys, datetime
 root, kind, rates, arrivals, any_cluster = sys.argv[1:]
@@ -238,6 +284,7 @@ PY
   say "preparing manifests (image digests, namespace $NS, NodePort 23231)"
   python3 "$ROOT/state/controller.py" prepare > "$ROOT/logs/prepare.log" 2>&1 || die "prepare failed; see $ROOT/logs/prepare.log"
 fi
+
 
 say "sweeping $KIND ($ARRIVALS arrivals) at $RATES (about 9 minutes per point; progress in $ROOT/status.json)"
 EXTRA=(); [ "$RESUME" = 1 ] && EXTRA=(--resume)
