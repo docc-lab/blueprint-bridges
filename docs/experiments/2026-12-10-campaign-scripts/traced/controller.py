@@ -203,6 +203,27 @@ def archive_ssd(path):
     write(path, dict(ThreadPoolExecutor(max_workers=len(NODES)).map(one, range(1, len(NODES)))))
 
 
+def save_deploy_failure(directory):
+    """After a failed rollout: every pod's status, and each unready pod's description and logs
+    (current and previous container), in <point>/deploy-failure/. Nothing is deleted; the
+    namespace stays as it failed for inspection."""
+    out = directory / 'deploy-failure'
+    out.mkdir(exist_ok=True)
+    def capture(name, *args):
+        r = subprocess.run(['kubectl', '-n', NS, *args], capture_output=True, text=True, timeout=60)
+        (out / name).write_text(r.stdout + r.stderr)
+    capture('pods.txt', 'get', 'pods', '-o', 'wide')
+    capture('events.txt', 'get', 'events', '--sort-by=.lastTimestamp')
+    for pod in json.loads(kube(NS, 'get', 'pods', '-o', 'json'))['items']:
+        if all(c.get('ready') for c in pod['status'].get('containerStatuses', [])) and pod['status'].get('containerStatuses'):
+            continue
+        name = pod['metadata']['name']
+        capture(f'{name}.describe.txt', 'describe', 'pod', name)
+        capture(f'{name}.log', 'logs', name, '--all-containers', '--tail=300')
+        capture(f'{name}.previous.log', 'logs', name, '--all-containers', '--previous', '--tail=300')
+    print(f'deploy failed: pod logs and descriptions saved in {out}', flush=True)
+
+
 def deploy(label, redis_save, redis_cpu=None):
     directory = ROOT / label
     directory.mkdir(exist_ok=True)
@@ -219,7 +240,12 @@ def deploy(label, redis_save, redis_cpu=None):
             raise RuntimeError('old pods remain')
         time.sleep(2)
     run(['kubectl', 'apply', '-f', MANIFEST], capture_output=True, text=True)
-    deployment_checks.wait(MANIFEST, timeout=600, namespace=NS)
+    try:
+        # An adapted cluster may start Elasticsearch and the databases much more slowly.
+        deployment_checks.wait(MANIFEST, timeout=1800 if ADAPTED else 600, namespace=NS)
+    except Exception:
+        save_deploy_failure(directory)
+        raise
     verify_redis_startup(directory)
     benchmark_storage.verify(MANIFEST, NS, directory / 'storage-verification.json')
     check_sdk_discovery(CASE, directory)

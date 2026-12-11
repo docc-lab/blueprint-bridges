@@ -120,7 +120,8 @@ Options:
   so add it to the first variant you run.
 * `--rates 1600,2400,3200` measures selected loads only.
 * `--resume` continues an interrupted sweep; see [Interruptions](#interruptions).
-* `--skip-build` reuses an earlier build of the same variant.
+* `--skip-build` reuses the images of an earlier build of the same variant. The manifests are still
+  regenerated from the current checkout, which takes a few minutes instead of a full image build.
 * `--arrivals fixed` uses wrk2's fixed schedule instead of Poisson arrivals; see
   [The fixed-interval sweep](#the-fixed-interval-sweep).
 * `--install-tools` installs `perf` and `tcpdump` on every node.
@@ -421,6 +422,7 @@ are kept. To continue:
 | `storage mode is off` | Setup was run with `--storage off`. Rerun `utils/setup_environment.sh --storage ssd` on a cluster with SSDs. |
 | `build failed` | See `logs/build.log`. If the collector image is missing from the registry (a fresh cluster), rerun with `--build-collector`. |
 | SSD preflight: less than 10 GiB free | Elasticsearch leaves 5–7 GB per traced point on `node-9`. Old data is archived automatically at every deploy. If the SSD is still full, other data is using it. |
+| `rollout status ... timed out`, `deploy failed` | A pod did not become ready. Its logs and description, and every pod's status and the events, are in the point's `deploy-failure/` directory. On another cluster, a slow Elasticsearch start is the usual cause; adapted builds wait up to 20 minutes for it. |
 | `sdk discovery` assertion | A traced service did not fetch its checkpoint configuration from the collector. Check the collector pods' logs in the point's `logs/`. |
 
 The controllers and their history are in

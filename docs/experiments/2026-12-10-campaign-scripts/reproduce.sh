@@ -29,7 +29,8 @@ Options:
   --arrivals fixed   Use wrk2's fixed per-connection schedule for warmup and measurement instead
                   of Poisson arrivals: the earlier fixed-interval sweep. With nt, the default
                   rates become that sweep's: 500,1000,1500,2000, then 2200..3200 by 200
-  --skip-build    Reuse an earlier build of this variant
+  --skip-build    Reuse the images of an earlier build of this variant; the manifests are
+                  still regenerated from the current checkout (a few minutes, no image builds)
   --build-collector  Also build the collector base image; needed once on a fresh cluster
   --resume        Continue an interrupted sweep in an existing results directory
   -h, --help      This help
@@ -161,14 +162,15 @@ if [ "$RESUME" = 1 ]; then
   [ "$saved" = "$want" ] || die "--resume: this sweep ran with different options ($saved); repeat its original command"
 fi
 
-if [ "$SKIP_BUILD" = 0 ] && [ "$RESUME" = 0 ]; then
+if [ "$RESUME" = 0 ]; then
   ADAPT=(); [ "$ANY" = 1 ] && ADAPT=(--adapt)
-  say "building $KIND with the paper settings${ADAPT:+, fitted to this cluster} (images go to the cluster registry; no deployment yet)"
+  REUSE=(); [ "$SKIP_BUILD" = 1 ] && REUSE=(--skip-build)
+  say "building $KIND with the paper settings${ADAPT:+, fitted to this cluster}${REUSE:+, reusing its images} (no deployment yet)"
   mkdir -p "$ROOT/logs"
-  utils/build_deploy_dsb.sh -s "docker_${KIND}_es_bd" -n "$NAME" --extra repro --paper "${ADAPT[@]}" "${COLLECTOR[@]}" > "$ROOT/logs/build.log" 2>&1 \
+  utils/build_deploy_dsb.sh -s "docker_${KIND}_es_bd" -n "$NAME" --extra repro --paper "${ADAPT[@]}" "${REUSE[@]}" "${COLLECTOR[@]}" > "$ROOT/logs/build.log" 2>&1 \
     || die "build failed; see $ROOT/logs/build.log"
 fi
-[ -d "examples/dsb_sn/$BUILD/k8s" ] || die "no build at examples/dsb_sn/$BUILD (run without --skip-build)"
+[ -d "examples/dsb_sn/$BUILD/k8s" ] || die "no build at examples/dsb_sn/$BUILD"
 
 if [ "$RESUME" = 0 ]; then
   say "creating $ROOT"

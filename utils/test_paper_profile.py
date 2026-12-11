@@ -56,10 +56,10 @@ class PaperProfileTests(unittest.TestCase):
             def write(name, env, cpu):
                 size = {'cpu': cpu}
                 doc = {'kind': 'Deployment', 'metadata': {'name': name}, 'spec': {'template': {'metadata': {}, 'spec': {
-                    'containers': [{'name': 'c', 'env': [{'name': k, 'value': v} for k, v in env],
+                    'containers': [{'name': 'c', 'image': f'registry/{name}:t', 'env': [{'name': k, 'value': v} for k, v in env],
                                     'resources': {'requests': dict(size), 'limits': dict(size)}}]}}}}
                 (k8s / f'{name}.yaml').write_text(yaml.safe_dump(doc))
-            write('jaeger-x-ctr', [], '2500m')
+            write('jaeger-x-ctr', [('ES_SERVER_URLS', 'http://elasticsearch-x-ctr:9200')], '2500m')
             write('elasticsearch-x-ctr', [('ES_JAVA_OPTS', '-Xms1024m -Xmx1024m')], '1')
             pinning = Path(tmp) / 'pin.yaml'
             pinning.write_text(yaml.safe_dump({'w1': [{'jaeger-x-ctr': {}}, {'elasticsearch-x-ctr': {}}]}))
@@ -73,6 +73,11 @@ class PaperProfileTests(unittest.TestCase):
             env = {e['name']: e['value'] for e in es['env']}
             self.assertEqual(env['ES_JAVA_OPTS'], '-Xms1024m -Xmx1024m')
             self.assertEqual(es['resources']['requests']['cpu'], '1')
+            # Jaeger waits for Elasticsearch, which may take longer to start than on the reference cluster.
+            init = yaml.safe_load((k8s / 'jaeger-x-ctr.yaml').read_text())['spec']['template']['spec']['initContainers'][0]
+            self.assertIn('curl -sf -o /dev/null http://elasticsearch-x-ctr:9200', init['command'][-1])
+            self.assertEqual(init['image'], 'registry/elasticsearch-x-ctr:t')
+            self.assertEqual(es['startupProbe']['failureThreshold'], 600)
 
 
 if __name__ == '__main__':

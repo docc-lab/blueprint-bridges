@@ -83,6 +83,31 @@ def _fitted_store(doc, tuning):
             _env(container, {'ES_JAVA_OPTS': heap})
 
 
+ES_STARTUP_SECONDS_ADAPTED = 1200
+
+
+def _slow_store_startup(docs):
+    """Adapted clusters: Jaeger waits for Elasticsearch, and Elasticsearch may take longer to start.
+
+    Jaeger exits when Elasticsearch does not answer yet. On the reference cluster Elasticsearch is up
+    in about 26 s and Jaeger restarts twice; with less CPU or an HDD it can take minutes, and
+    Kubernetes' growing restart delay (up to 5 minutes) can then hold Jaeger back past the deploy
+    timeout. An init container that polls Elasticsearch with its own image (which has curl)
+    removes the race; the startup probe allows Elasticsearch 20 minutes instead of 5."""
+    es = next((d for d in docs.values() if d['metadata']['name'].startswith('elasticsearch-')), None)
+    jaeger = next((d for d in docs.values() if d['metadata']['name'].startswith('jaeger-')), None)
+    if es is None or jaeger is None:
+        return
+    es_container = es['spec']['template']['spec']['containers'][0]
+    es_container['startupProbe'] = {'tcpSocket': {'port': 9200}, 'periodSeconds': 2,
+                                    'failureThreshold': ES_STARTUP_SECONDS_ADAPTED // 2}
+    url = next(e['value'] for c in jaeger['spec']['template']['spec']['containers']
+               for e in c.get('env', []) if e.get('name') == 'ES_SERVER_URLS').split(',')[0]
+    jaeger['spec']['template']['spec']['initContainers'] = [{
+        'name': 'wait-for-elasticsearch', 'image': es_container['image'],
+        'command': ['sh', '-c', f'until curl -sf -o /dev/null {url}; do sleep 2; done']}]
+
+
 def apply(directory, pinning, spec, adapt=False):
     directory = Path(directory)
     excluded_prefixes = ('tracepressure-',) + (
@@ -101,10 +126,13 @@ def apply(directory, pinning, spec, adapt=False):
         # Not deployed in the campaign. Moved aside, not deleted, so the build stays inspectable.
         excluded.mkdir(exist_ok=True)
         shutil.move(str(path), excluded / path.name)
+    docs = {}
     for path in sorted(directory.glob('*.yaml')):
         doc = yaml.safe_load(path.read_text())
         if not doc or doc.get('kind') not in ('Deployment', 'DaemonSet'):
             continue
+        docs[path] = doc
+    for path, doc in docs.items():
         name = doc['metadata']['name']
         pod = doc['spec']['template']['spec']
         if doc['kind'] == 'Deployment':
@@ -126,6 +154,9 @@ def apply(directory, pinning, spec, adapt=False):
                     # GOMAXPROCS follows the fitted CPU limit (8 on the reference cluster), so a
                     # smaller limit does not turn into CFS throttling.
                     _env(container, {'GOMAXPROCS': str(max(1, math.ceil(deployment_checks.quantity(limit))))})
+    if adapt:
+        _slow_store_startup(docs)
+    for path, doc in docs.items():
         path.write_text(yaml.safe_dump(doc, sort_keys=False))
     services = dict(SERVICE_ENV, GOMAXPROCS='from each CPU limit') if adapt else SERVICE_ENV
     print(f'paper settings applied{" (adapted to this cluster)" if adapt else ""}: collectors on {", ".join(service_nodes)}; '
